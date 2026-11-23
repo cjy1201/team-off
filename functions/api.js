@@ -7,13 +7,13 @@
 //   BACKEND = 'gas' (기본) → Apps Script로 전달 / 'd1' → Cloudflare DB(D1)에서 직접 처리 (Code.gs 로직 그대로)
 //   MAINTENANCE = 'readonly' → 저장 요청만 잠시 막음 (DB 전환 순간에 사용)
 import { handleD1, logHistory } from '../lib/d1-backend.js';
-import { approveMyMeal, checkMyMeal, probeMeal } from '../lib/meal.js';
+import { approveMyMeal, checkMyMeal } from '../lib/meal.js';
 import { mealOverview, mealStatus, requestMeal } from '../lib/meal-queue.js';
 
 const DEPLOY_ID = 'AKfycbyJlnAadwmv1SzNsrGRL01ornXEGcSefstb79pJKqld6RsVVSzzbnIzzzEiIUU3mQzt';
 
 // 조회만 하는 요청은 구글 응답 전달(echo)이 실패하면 다시 보내도 안전하다
-const READ_ONLY = new Set(['getBootstrap', 'checkLeave', 'getTasks', 'checkTaskAbsence', 'checkMeal', 'testMeal', 'mealStatus']);
+const READ_ONLY = new Set(['getBootstrap', 'checkLeave', 'getTasks', 'checkTaskAbsence', 'checkMeal', 'mealStatus']);
 
 const HEADERS = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' };
 const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: HEADERS });
@@ -27,7 +27,7 @@ const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, 
  *   checkMeal → 승인 PC 상태 + 내 최근 요청 / approveMeal → 승인 요청 넣기 / mealStatus → 요청 결과 확인
  * 없으면 예전 방식(서버가 PAYCO에 직접 승인, lib/meal.js) — 2026-11부터 PAYCO가 막아서 화면이 안내 팝업을 띄운다.
  */
-const MEAL = { checkMeal: checkMyMeal, approveMeal: approveMyMeal, testMeal: probeMeal, mealStatus: null }; // testMeal: PM 전용 연결 테스트 (조회만)
+const MEAL = { checkMeal: checkMyMeal, approveMeal: approveMyMeal, mealStatus: null };
 const MEAL_AGENT = { checkMeal: (env, me) => mealOverview(env, me), approveMeal: (env, me) => requestMeal(env, me), mealStatus: (env, me, args) => mealStatus(env, me, args[1]) };
 async function meal(env, fn, body) {
   try {
@@ -37,10 +37,6 @@ async function meal(env, fn, body) {
     const boot = JSON.parse(await handleD1(env.DB, JSON.stringify({ fn: 'getBootstrap', args: [token] })));
     const me = boot.ok && boot.data && boot.data.state && boot.data.state.me;
     if (!me) throw new Error('AUTH:로그인이 만료되었습니다. 다시 로그인하세요.');
-    if (fn === 'testMeal') {
-      if (me.role !== 'pm') throw new Error('PM(관리자)만 사용할 수 있는 기능입니다.');
-      return { ok: true, data: await probeMeal(env, me.name, args[1]) };
-    }
     if (!me.ds) throw new Error('DS직원만 사용할 수 있는 기능입니다. PM에게 요청하세요.'); // 팀원 관리의 'DS직원' 체크
     if (env.MEAL_AGENT_KEY && MEAL_AGENT[fn]) return { ok: true, data: await MEAL_AGENT[fn](env, me, args) }; // 승인 결과 이력은 맥북이 보고할 때 남긴다
     if (!MEAL[fn]) throw new Error('지금은 사용할 수 없는 기능입니다.');
