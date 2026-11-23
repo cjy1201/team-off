@@ -3196,15 +3196,16 @@ function openMealAgent(r) {
     </div>
     <footer><span class="spacer"></span><button class="btn" data-close>닫기</button><button class="btn primary" data-mreq>승인 요청</button></footer>`);
   const btn = m.querySelector('[data-mreq]');
-  let job = r.job, polling = false;
+  let job = r.job, polling = false, doneToday = r.doneToday || '';
   const show = (x) => {
     if (x.agent) m.querySelector('[data-magent]').innerHTML = mealAgentHtml(x.agent);
     job = x.job || job;
+    if ('doneToday' in x) doneToday = x.doneToday || '';
     m.querySelector('[data-mjob]').innerHTML = mealJobHtml(job);
     const active = !!(job && MEAL_ACTIVE[job.status]);
     const closed = !!(x.agent && x.agent.state === 'closed'); // 운영 시간 밖에는 요청 못 함 (서버도 거절)
-    btn.disabled = active || closed;
-    btn.textContent = active ? '처리 기다리는 중…' : closed ? '요청 시간 아님' : '승인 요청';
+    btn.disabled = active || closed || !!doneToday; // 오늘 이미 승인까지 끝났으면 요청 못 함 (서버도 거절)
+    btn.textContent = active ? '처리 기다리는 중…' : doneToday ? '오늘 승인 완료' : closed ? '요청 시간 아님' : '승인 요청';
     return active;
   };
   // 창이 열려 있는 동안 5초마다 결과 확인 (최대 7분 — 그 뒤에는 식권 버튼을 다시 눌러 확인)
@@ -4352,6 +4353,9 @@ const GUIDE = [
 const UPDATES = [
   { d: '2026-11-21', items: [
     { x: '식권 승인이 다시 돼요. 평일 17~22시에 상단 식권 아이콘 → [승인 요청]을 누르면 승인 PC가 5분 안에 내 대기 신청을 승인하고, 결과를 창에서 보여줘요.', r: 'ds' },
+  ] },
+  { d: '2026-11-23', items: [
+    { x: '식권 승인은 하루에 한 번만 요청할 수 있어요. 오늘 승인이 끝났으면 [승인 요청] 버튼이 \'오늘 승인 완료\'로 바뀌어요.', r: 'ds' },
   ] },
   { d: '2026-11-20', items: [
     { x: 'PAYCO 정책이 바뀌어 식권 자동 승인이 막혔어요. 식권 버튼을 누르면 안내가 뜨니, 승인권자에게 직접 요청해 주세요.', r: 'ds' },
