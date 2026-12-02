@@ -360,6 +360,9 @@
   .er-n { font-size: 12px; color: var(--muted); width: 30px; text-align: right; margin-left: 4px; }
   .early-chip { border: 0; border-radius: 6px; background: #0d9488; color: #fff; font-weight: 700; font-size: 12px; padding: 4px 8px; cursor: pointer; }
   .early-chip.sp { background: #c026d3; }
+  .early-chip.today { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px #f59e0b; } /* 오늘 쓰는 사람: 주황 테두리 */
+  .er.today { background: rgba(245, 158, 11, .12); }
+  .early-today { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 8px; padding: 8px 10px; border-radius: 8px; background: rgba(245, 158, 11, .14); border: 1px solid rgba(245, 158, 11, .5); font-size: 13px; }
   .early-add { border: 1px dashed var(--border); background: none; color: var(--muted); border-radius: 6px; font-size: 12px; padding: 3px 8px; cursor: pointer; }
   .early-add.sm { padding: 3px 7px; }
   .early-add:hover { color: var(--primary); border-color: var(--primary); }
@@ -3226,9 +3229,11 @@ function openMealAgent(r) {
   btn.onclick = async () => {
     btn.disabled = true;
     loading(true);
-    try { if (show(await api('approveMeal'))) poll(); }
-    catch (e) { btn.disabled = false; handleError(e); }
-    finally { loading(false); }
+    let x;
+    try { x = await api('approveMeal'); }
+    catch (e) { loading(false); btn.disabled = false; return handleError(e); }
+    loading(false); // loading(false)가 버튼 글자 · 잠금을 되돌리므로, 그 뒤에 요청 상태로 다시 그린다
+    if (show(x)) poll();
   };
   if (show(r)) poll();
 }
@@ -3937,7 +3942,7 @@ function viewEarly() {
       : '<div class="card empty">조기퇴근권 기록을 불러오는 중…</div>';
   }
   // 한 달씩 보기 (세로 목록) + 오른쪽에 올해 12개월을 작은 점으로
-  const ym = E.ym, y = ym.slice(0, 4), thisYm = todayStr().slice(0, 7);
+  const ym = E.ym, y = ym.slice(0, 4), today = todayStr(), thisYm = today.slice(0, 7);
   const people = earlyScope();
   const used = {}; // '이메일|연-월' → 그 달 기록들 (일반 1번 + 특별 사용)
   E.items.slice().sort((a, b) => (a.date < b.date ? -1 : 1)).forEach((x) => { const k = x.email + '|' + x.date.slice(0, 7); used[k] = (used[k] || []).concat([x]); });
@@ -3945,18 +3950,21 @@ function viewEarly() {
   const usedN = people.filter((u) => used[u.email + '|' + ym]).length;
   const yearItems = E.items.filter((x) => x.date.slice(0, 4) === y);
   const label = (m) => `${Number(m.slice(0, 4))}년 ${Number(m.slice(5))}월`;
+  const todayUse = E.items.filter((x) => x.date === today && people.some((u) => u.email === x.email)); // 오늘 쓰는 사람 (강조)
   return `
     <div class="section-title" style="margin-top:4px"><span>1시간 조기퇴근권 <span class="muted small">한 사람 한 달에 1번 · ${isAdmin() ? 'PM과 파트 PL만 보여요' : esc(S.me.part) + ' 파트원 · PM과 PL만 보여요'}</span></span>
       <button class="btn primary" data-act="earlyNew" data-v="|${ym}">+ 사용 기록</button></div>
     <div class="early-nav"><button class="btn sm" data-act="earlyMonth" data-v="-1" aria-label="이전 달">‹</button><b>${label(ym)}</b><button class="btn sm" data-act="earlyMonth" data-v="1" aria-label="다음 달">›</button>
       ${ym !== thisYm ? '<button class="btn sm ghost" data-act="earlyMonth" data-v="now">이번 달</button>' : ''}
       <span class="small" style="margin-left:auto">사용 <b>${usedN}명</b> · 안 씀 ${people.length - usedN}명</span></div>
+    ${todayUse.length ? `<div class="early-today"><b>오늘 조기퇴근</b> ${todayUse.map((x) => `<button class="early-chip today${x.special ? ' sp' : ''}" data-act="earlyEdit" data-v="${x.id}">${esc(x.name)}${x.special ? '★' : ''}</button>`).join('')}</div>` : ''}
     <div class="card early-list">${people.map((u) => {
       const xs = used[u.email + '|' + ym] || [];
       const n = months.reduce((a, m) => a + (used[u.email + '|' + m] || []).length, 0);
-      return `<div class="er">
+      const isToday = xs.some((x) => x.date === today);
+      return `<div class="er${isToday ? ' today' : ''}">
         <div class="er-name">${esc(u.name)} <span class="muted small">${esc(drawPart(u))}</span></div>
-        <div class="er-uses">${xs.length ? xs.map((x) => `<button class="early-chip ${x.special ? 'sp' : ''}" data-act="earlyEdit" data-v="${x.id}" title="${x.special ? '특별 사용' : '사용'}${x.memo ? ' · ' + esc(x.memo) : ''}">${Number(x.date.slice(8))}일${x.special ? '★' : ''}</button>`).join('')
+        <div class="er-uses">${xs.length ? xs.map((x) => `<button class="early-chip ${x.special ? 'sp' : ''}${x.date === today ? ' today' : ''}" data-act="earlyEdit" data-v="${x.id}" title="${x.special ? '특별 사용' : '사용'}${x.memo ? ' · ' + esc(x.memo) : ''}">${x.date === today ? '오늘 ' : ''}${Number(x.date.slice(8))}일${x.special ? '★' : ''}</button>`).join('')
           + (isAdmin() ? `<button class="early-add sm" data-act="earlyNew" data-v="${esc(u.email)}|${ym}|sp" title="특별 사용 추가" aria-label="${esc(u.name)} 특별 사용 추가">+</button>` : '')
           : `<span class="muted">—</span><button class="early-add" data-act="earlyNew" data-v="${esc(u.email)}|${ym}">+ 기록</button>`}</div>
         <div class="er-year">${months.map((m) => { const ms = used[u.email + '|' + m] || []; return `<button class="edot ${ms.length ? 'on' : ''} ${ms.some((x) => x.special) ? 'sp' : ''} ${m === ym ? 'cur' : ''}" data-act="earlyMonth" data-v="${m}" title="${Number(m.slice(5))}월${ms.length ? ' · ' + ms.map((x) => Number(x.date.slice(8)) + '일' + (x.special ? '★' : '')).join(', ') : ''}" aria-label="${Number(m.slice(5))}월 보기"></button>`; }).join('')}<span class="er-n">${n}회</span></div>
@@ -4353,6 +4361,9 @@ const GUIDE = [
 const UPDATES = [
   { d: '2026-11-21', items: [
     { x: '식권 승인이 다시 돼요. 평일 17~22시에 상단 식권 아이콘 → [승인 요청]을 누르면 승인 PC가 5분 안에 내 대기 신청을 승인하고, 결과를 창에서 보여줘요.', r: 'ds' },
+  ] },
+  { d: '2026-12-02', items: [
+    { x: '조기퇴근권에서 오늘 쓰는 사람을 주황색으로 강조하고, 맨 위에 \'오늘 조기퇴근\'으로 모아 보여 줘요.', r: 'lead' },
   ] },
   { d: '2026-11-23', items: [
     { x: '식권 승인은 하루에 한 번만 요청할 수 있어요. 오늘 승인이 끝났으면 [승인 요청] 버튼이 \'오늘 승인 완료\'로 바뀌어요.', r: 'ds' },
