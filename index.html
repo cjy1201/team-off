@@ -402,7 +402,7 @@
   /* 업무 일정 분류 색상 (0 개발 · 1 배포 · 2 테스트 · 3 회의/리뷰 · 4 마감 · 5 인프라 · 6 기타)
      마감은 배포(빨강)와 헷갈리지 않게 자홍 (예전 분홍은 빨강과 비슷했음, 초록은 회의/리뷰 청록과 비슷) */
   .k-0 { background: #4f46e5; } .k-1 { background: #dc2626; } .k-2 { background: #d97706; }
-  .k-3 { background: #0d9488; } .k-4 { background: #c026d3; } .k-5 { background: #0284c7; } .k-6 { background: #64748b; }
+  .k-3 { background: #0d9488; } .k-4 { background: #c026d3; } .k-5 { background: #0284c7; } .k-6 { background: #16a34a; } .k-7 { background: #64748b; }
   .chip .pt { flex: none; font-size: 9.5px; font-weight: 700; line-height: 13px; padding: 0 4px; border-radius: 3px; background: rgba(255,255,255,.28); } /* 파트 = 작은 태그, 제목과 구분 */
   .chip.done .pt { text-decoration: none; }
   .chip.done { opacity: .45; text-decoration: line-through; }
@@ -2092,7 +2092,7 @@ function leaveItem(l, opts = {}) {
    업무 일정 — 파트별 업무 공유 (휴가 일정과 데이터·화면 모두 별도)
    탭을 열 때만 서버에서 불러온다 (getTasks)
    ========================================================= */
-const TASK_CATS = ['개발', '배포', '테스트', '회의/리뷰', '마감', '인프라', '기타'];
+const TASK_CATS = ['개발', '배포', '테스트', '회의/리뷰', '마감', '인프라', '약속/식사', '기타'];
 const TASK_STATUS = ['예정', '진행 중', '완료', '지연'];
 const MAX_ASSIGNEES = 10;
 const W = { loaded: false, loading: false, error: '', tasks: [] };
@@ -4359,6 +4359,9 @@ const GUIDE = [
   ] },
 ];
 const UPDATES = [
+  { d: '2026-12-03', items: [
+    { x: "업무 일정 분류에 '약속/식사'(초록)가 생겼어요. 점심 약속 · 회식 같은 일정을 따로 표시할 수 있어요." },
+  ] },
   { d: '2026-11-21', items: [
     { x: '식권 승인이 다시 돼요. 평일 17~22시에 상단 식권 아이콘 → [승인 요청]을 누르면 승인 PC가 5분 안에 내 대기 신청을 승인하고, 결과를 창에서 보여줘요.', r: 'ds' },
   ] },
