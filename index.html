@@ -269,6 +269,8 @@
   .btn.block { display: block; width: 100%; }
   .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 16px; letter-spacing: 1px; }
   .chip.evt { background: var(--evt-bg); color: var(--evt); border: 1px solid var(--evt); font-weight: 600; }
+  .chip.my-leave { font-weight: 600; }
+  .my-leave-row { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 13px; } .my-leave-row .chip { margin: 0; }
   .evt-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
   .evt-compact { margin-bottom: 12px; overflow: hidden; }
   .evt-row { display: flex; gap: 10px; align-items: baseline; padding: 9px 14px; border-bottom: 1px solid var(--border); border-left: 3px solid var(--evt); cursor: pointer; min-width: 0; }
@@ -2259,11 +2261,13 @@ function viewWork() {
     const items = tasksOn(ds, list);
     const cls = ['day', !rg.two && d.getMonth() !== first.getMonth() && 'out', d.getDay() === 0 && 'sun', d.getDay() === 6 && 'sat', D.holidays[ds] && 'hol', ds === today && 'today'].filter(Boolean).join(' ');
     const evs = (S.events || []).filter((e) => e.startDate <= ds && ds <= e.endDate); // 중요 일정도 업무 캘린더 맨 위에 ★
-    const room = Math.max(maxChips - evs.length, 1);
+    const mine = myLeavesOn(ds); // 내 휴가 · 반차도 업무 캘린더에 (본인만)
+    const room = Math.max(maxChips - evs.length - mine.length, 1);
     const shown = items.slice(0, items.length > room ? room - 1 : room);
     cells += `<div class="${cls}" data-act="wday" data-v="${ds}">
       <div class="dtop"><span class="dnum">${d.getDate()}</span>${D.holidays[ds] ? `<span class="hname">${esc(D.holidays[ds])}</span>` : ''}</div>
       ${evs.map((e) => `<div class="chip evt" title="${esc(e.title)}${e.time ? ' ' + esc(e.time) : ''}"><span class="w">★</span><span class="nm">${esc(e.title)}</span></div>`).join('')}
+      ${mine.map(myLeaveChip).join('')}
       ${shown.map((t) => `<div class="chip k-${catIdx(t.category)} ${t.status === '완료' ? 'done' : ''}"${canDrag && t.canEdit ? ` draggable="true" data-tid="${t.id}"` : ''}${t.canEdit ? ` data-cid="${t.id}"` : ''} title="[${esc(t.part)}] ${esc(t.title)}${(t.absences || []).length ? ' (담당자 부재)' : ''}${canDrag && t.canEdit ? ' · 끌어서 날짜 옮기기 · Ctrl(⌘)+클릭 복사' : ''}">${(t.absences || []).length ? '<span class="w">⚠</span>' : ''}${mobile || ui.workPart ? '' : `<span class="pt">${esc(t.part)}</span>`}<span class="nm">${esc(t.title)}</span></div>`).join('')}
       ${items.length > shown.length ? `<div class="more">+${items.length - shown.length}</div>` : ''}
     </div>`;
@@ -2301,18 +2305,26 @@ function viewWork() {
     <div class="legend">${TASK_CATS.map((c, i) => `<span><i class="dot k-${i}"></i>${c}</span>`).join('')}
       <span><span style="color:var(--evt)">★</span> 중요 일정</span>
       <span><span style="color:var(--warn)">⚠</span> 담당자 부재</span>
-      <span>· 휴가 일정과는 별도로 관리됩니다</span></div>
+      <span><i class="dot t-연차"></i>내 휴가 · 반차</span>
+      <span>· 다른 사람 휴가는 캘린더 탭에서 봐요</span></div>
     <div class="section-title"><span>${rg.two ? '이 2주' : first.getMonth() + 1 + '월'} 업무 <span class="muted small">${monthList.length}건${monthAll.length > monthList.length ? ` · 지난 업무 ${monthAll.length - monthList.length}건 숨김` : ''}</span></span>
       <label class="toggle"><input type="checkbox" data-act="wpast" ${ui.workHidePast ? 'checked' : ''}> 지난 업무 숨기기</label></div>
     <div class="list">${monthList.length ? monthList.map(taskItem).join('') : `<div class="card empty">${monthAll.length ? `이 ${rg.two ? '2주' : '달'} 업무는 모두 지났습니다.` : `이 ${rg.two ? '2주' : '달'}에 등록된 업무가 없습니다.`}</div>`}</div>`;
 }
+
+/** 업무 일정 화면에 함께 보여 줄 내 휴가 · 반차 (본인 것만 — 다른 사람 휴가는 업무 화면에 안 보임) */
+function myLeavesOn(ds) {
+  const d = parse(ds), me = S.me.email;
+  return (S.leaves || []).filter((l) => l.email === me && l.startDate <= ds && ds <= l.endDate && (l.startDate === l.endDate || !D.isOff(ds, d)));
+}
+const myLeaveChip = (l) => `<div class="chip t-${esc(l.type)} my-leave" title="내 일정: ${esc(l.type)}${l.memo ? ' · ' + esc(l.memo) : ''}"><span class="nm">내 ${esc(SHORT[l.type] || l.type)}</span></div>`;
 
 function openWorkDay(ds) {
   const items = tasksOn(ds, workFiltered());
   const d = parse(ds);
   const evs = (S.events || []).filter((e) => e.startDate <= ds && ds <= e.endDate);
   openModal(`<header><h3>${d.getMonth() + 1}월 ${d.getDate()}일 (${WEEK[d.getDay()]}) 업무</h3><button class="btn ghost sm" data-close>닫기</button></header>
-    <div class="content">${evs.length ? `<div class="evt-list" style="margin:0 0 12px">${evs.map(evtItem).join('')}</div>` : ''}<div class="list">${items.length ? items.map(taskItem).join('') : '<div class="empty">등록된 업무가 없습니다.</div>'}</div></div>
+    <div class="content">${evs.length ? `<div class="evt-list" style="margin:0 0 12px">${evs.map(evtItem).join('')}</div>` : ''}${myLeavesOn(ds).map((l) => `<div class="my-leave-row"><span class="chip t-${esc(l.type)}"><span class="nm">${esc(l.type)}</span></span> 내 일정${l.memo ? ' · ' + esc(l.memo) : ''}</div>`).join('')}<div class="list">${items.length ? items.map(taskItem).join('') : '<div class="empty">등록된 업무가 없습니다.</div>'}</div></div>
     <footer><span class="spacer"></span><button class="btn primary" data-act="newTask" data-v="${ds}">+ 이 날 업무 등록</button></footer>`);
 }
 
@@ -4359,6 +4371,9 @@ const GUIDE = [
   ] },
 ];
 const UPDATES = [
+  { d: '2026-12-04', items: [
+    { x: "업무 일정 캘린더에 내 휴가 · 반차도 함께 보여요 ('내 연차'처럼 표시). 다른 사람 휴가는 보이지 않아요." },
+  ] },
   { d: '2026-12-03', items: [
     { x: "업무 일정 분류에 '약속/식사'(초록)가 생겼어요. 점심 약속 · 회식 같은 일정을 따로 표시할 수 있어요." },
   ] },
