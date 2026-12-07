@@ -1707,8 +1707,8 @@ function annualFillPlan(year, profiles) {
     const tenure = c && year - c.y >= 3 ? Math.floor((year - c.y) / 3) : 0;
     const prev = annualOf(u.email, u.annual, prevYear);
     const joined = !!c && c.y >= year; // 올해(또는 이후) 들어온 사람은 이월 없음
-    const carryOn = !joined && prev.granted !== null; // 이월 표시 (일수는 작년 남은 휴가를 따라 계속 바뀜)
-    const carry = carryOn && prev.left > 0 ? prev.left : 0;
+    const carryCan = !joined && prev.granted !== null; // 이월할 수 있는 사람 (일수는 작년 남은 휴가를 따라 계속 바뀜)
+    const carry = carryCan && prev.left > 0 ? prev.left : 0;
     if (joined) notes.push(`${year}년 입사 → 이월 없음`);
     else if (prev.granted === null) notes.push(`${prevYear}년 부여 없음 → 이월 0`);
     else if (prev.left < 0) notes.push(`${prevYear}년 ${-prev.left}일 초과 사용 (차감 안 함)`);
@@ -1716,7 +1716,9 @@ function annualFillPlan(year, profiles) {
     if (tenure) grants.push({ kind: '특별휴가', days: tenure, note: `근속 ${year - c.y}년` });
     const cur = (u.annual || {})[String(year)];
     if (cur && (typeof cur === 'number' || typeof cur.일반휴가 === 'number' || (cur.내역 || []).length)) notes.push('기존 값 바꿈');
-    return { u, raw, base, tenure, carry, carryOn, grants, total: base + carry + grants.reduce((s2, g) => s2 + g.days, 0), notes, on };
+    // 이월은 업무로 못 쓴 사람만 — 처음엔 체크 없음, 이미 채운 해는 저장된 이월 표시 그대로
+    const carryOn = carryCan && !!cur && typeof cur === 'object' && cur.이월 === true;
+    return { u, raw, base, tenure, carry, carryCan, carryOn, grants, total: base + grants.reduce((s2, g) => s2 + g.days, 0), notes, on };
   }).sort((a, b) => (a.u.part || '').localeCompare(b.u.part || '') || a.u.name.localeCompare(b.u.name));
 }
 const GRANT_KINDS = ['특별휴가', '대체휴가']; // 생길 때마다 한 줄씩 쌓는 부여 내역
@@ -3155,26 +3157,37 @@ async function openAnnualFill(year) {
   const m = openModal(`<header><h3>${year}년 외부직원 휴가 자동 채우기</h3><button class="btn ghost sm" data-back>← 표로</button></header>
     <div class="content">
       <div class="infobox" style="margin:0 0 10px"><b>일반휴가</b> 월 1일 (12일, ${year}년 중간에 들어오면 계약 월부터 남은 달 수 — 4월이면 9일)<br>
-        <b>특별휴가</b> 생일 1일 · 근속 3년마다 1일 (직원 노트 '최초 계약' 연도 기준) · ${year - 1}년 남은 휴가 이월<br>
-        <span class="muted small">DS직원은 빠져요. 다시 채우면 자동으로 만든 줄(생일 · 근속 · 이월)만 바뀌고, 직접 넣은 대체휴가 등은 그대로예요. 이월은 ${year - 1}년 남은 휴가를 따라 자동으로 바뀌어요 (12월에 더 쓰면 그만큼 줄어듦).</span></div>
+        <b>특별휴가</b> 생일 1일 · 근속 3년마다 1일 (직원 노트 '최초 계약' 연도 기준)<br>
+        <b>이월</b> 업무 때문에 못 쓴 사람만 체크하세요 — ${year - 1}년 남은 휴가가 더해지고, 12월에 더 쓰면 그만큼 저절로 줄어요. 체크를 빼고 적용하면 이월 0.<br>
+        <span class="muted small">DS직원은 빠져요. 다시 채우면 자동으로 만든 줄(생일 · 근속)과 이월만 바뀌고, 직접 넣은 대체휴가 등은 그대로예요.</span></div>
       <div class="card table-wrap"><table>
-        <thead><tr><th><input type="checkbox" data-all aria-label="전체 선택"></th><th>이름</th><th>최초 계약</th><th class="num">일반</th><th class="num">생일</th><th class="num">근속</th><th class="num">이월 <span class="muted small">(지금)</span></th><th class="num">합계</th><th>참고</th></tr></thead>
+        <thead><tr><th><input type="checkbox" data-all aria-label="전체 선택"></th><th>이름</th><th>최초 계약</th><th class="num">일반</th><th class="num">생일</th><th class="num">근속</th><th class="num" style="white-space:nowrap"><label><input type="checkbox" data-carry-all aria-label="이월 전체"> 이월</label> <span class="muted small">(지금)</span></th><th class="num">합계</th><th>참고</th></tr></thead>
         <tbody>${plan.map((p, i) => `<tr class="${p.on ? '' : 'muted'}"><td><input type="checkbox" data-i="${i}" ${p.on ? 'checked' : ''}></td>
           <td style="white-space:nowrap">${esc(p.u.name)} <span class="muted small">${esc(p.u.vendor || p.u.part || '')}</span></td>
           <td>${p.raw ? esc(p.raw) : '<span class="muted">—</span>'}</td>
-          <td class="num">${p.base}</td><td class="num">1</td><td class="num">${num(p.tenure)}</td><td class="num">${num(p.carry)}</td><td class="num"><b>${p.total}</b></td>
+          <td class="num">${p.base}</td><td class="num">1</td><td class="num">${num(p.tenure)}</td><td class="num" style="white-space:nowrap">${p.carryCan ? `<label><input type="checkbox" data-carry="${i}" ${p.carryOn ? 'checked' : ''}> ${num(p.carry)}</label>` : '<span class="muted">-</span>'}</td><td class="num"><b data-total="${i}">${p.total + (p.carryOn ? p.carry : 0)}</b></td>
           <td class="small muted">${esc(p.notes.join(' · '))}</td></tr>`).join('') || '<tr><td colspan="9" class="empty">외부직원이 없습니다.</td></tr>'}</tbody></table></div>
     </div>
     <footer><button class="btn" data-back>취소</button><span class="spacer"></span><button class="btn primary" data-save>적용</button></footer>`);
   m.querySelector('.modal').classList.add('wide');
   const boxes = [...m.querySelectorAll('[data-i]')];
   const count = () => { const n = boxes.filter((b) => b.checked).length; m.querySelector('[data-save]').textContent = `${n}명 적용`; m.querySelector('[data-save]').disabled = !n; };
+  const carries = [...m.querySelectorAll('[data-carry]')];
+  const carryAll = m.querySelector('[data-carry-all]');
+  const syncCarry = () => {
+    carries.forEach((c) => { const i = +c.dataset.carry, p = plan[i]; p.carryOn = c.checked; m.querySelector(`[data-total="${i}"]`).textContent = p.total + (c.checked ? p.carry : 0); });
+    carryAll.checked = carries.length > 0 && carries.every((c) => c.checked);
+    carryAll.indeterminate = carries.some((c) => c.checked) && !carryAll.checked;
+  };
   m.querySelector('[data-all]').checked = boxes.length > 0 && boxes.every((b) => b.checked);
   m.querySelectorAll('[data-back]').forEach((b) => (b.onclick = back));
   m.addEventListener('change', (e) => {
     if (e.target.matches('[data-all]')) boxes.forEach((b) => (b.checked = e.target.checked));
+    if (e.target.matches('[data-carry-all]')) carries.forEach((c) => (c.checked = e.target.checked));
+    syncCarry();
     count();
   });
+  syncCarry();
   count();
   m.querySelector('[data-save]').onclick = () => {
     const rows = boxes.filter((b) => b.checked).map((b) => { const p = plan[+b.dataset.i]; return { email: p.u.email, 일반휴가: p.base, 이월: p.carryOn, grants: p.grants }; });
@@ -4486,6 +4499,7 @@ const GUIDE = [
 ];
 const UPDATES = [
   { d: '2026-12-07', items: [
+    { x: '외부직원 자동 채우기에서 이월을 사람별로 체크해요. 업무 때문에 못 쓴 사람만 체크하고 적용하면, 체크를 뺀 사람은 이월이 0이 돼요.', r: 'pm' },
     { x: '휴가 사용 현황 표에서 연도(작년 · 올해 · 내년)를 골라 볼 수 있어요. 내년 부여 일수 · 예정된 휴가를 미리 보고, 해가 바뀐 뒤에도 지난해 현황을 다시 볼 수 있어요.', r: 'usage' },
     { x: "휴가 일수 입력에 [외부직원 자동 채우기]가 생겼어요. 월 1일(중간 입사는 남은 달 수) + 생일 1일 + 근속 3년마다 1일 + 작년 남은 휴가 이월을 계산해서 한 번에 넣어요. 근속은 직원 노트 기본 정보의 '최초 계약'(예: 2024-03)으로 계산해요.", r: 'pm' },
   ] },
