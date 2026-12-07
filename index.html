@@ -1303,13 +1303,13 @@ const Mock = (() => {
       const u = admin(token); db.profiles = db.profiles || {};
       const fields = {}; const src = i.fields || {};
       Object.entries((db.profiles[email] || {}).fields || {}).forEach(([k, v]) => { if (/^재계약 \d{4}$/.test(k)) fields[k] = v; });
-      this._notes().fields.concat(['업체명']).forEach((k) => { const v = String(src[k] || '').trim(); if (v) fields[k] = v; });
+      this._notes().fields.concat(['업체명', '최초 계약']).forEach((k) => { const v = String(src[k] || '').trim(); if (v) fields[k] = v; });
       Object.keys(src).filter((k) => /^재계약 \d{4}$/.test(k)).forEach((k) => { if (src[k]) { need(['재계약', '미정', '종료'].includes(src[k]), '재계약 여부를 다시 고르세요.'); fields[k] = src[k]; } else delete fields[k]; });
       db.profiles[email] = { fields, memo: (i.memo || '').trim(), updatedAt: new Date().toISOString() };
       log(u, 'note', '기본 정보', email, `${nameOf(email)}님 기본 정보 수정`); persist(); return this._notes();
     },
     saveNoteFields(token, list) {
-      admin(token); const f = [...new Set((list || []).map((x) => String(x || '').trim()).filter((x) => x && x !== '업체명' && !/^재계약 \d{4}$/.test(x)))].slice(0, 20);
+      admin(token); const f = [...new Set((list || []).map((x) => String(x || '').trim()).filter((x) => x && x !== '업체명' && x !== '최초 계약' && !/^재계약 \d{4}$/.test(x)))].slice(0, 20);
       need(f.length, '항목을 1개 이상 넣으세요.'); db.noteFields = f; persist(); return this._notes();
     },
     // 1시간 조기퇴근권 (서버 Code.gs getEarly · saveEarly · deleteEarly와 같은 규칙)
@@ -1544,6 +1544,21 @@ const Mock = (() => {
       log(a, 'user', `${year}년 휴가 부여 내역`, email, list.map(grantText).join(', ') || '-');
       return result(a, { changed: 1 });
     },
+    fillAnnual(token, year, rows) {
+      const a = admin(token); need(/^20\d{2}$/.test(String(year)), '연도를 확인하세요.'); need(Array.isArray(rows) && rows.length, '채울 직원을 고르세요.');
+      rows.forEach((r) => {
+        const u = db.users.find((x) => x.email === r.email); need(u, '팀원을 찾을 수 없습니다.'); need(!u.ds && u.role !== 'pm', `${u.name}: 외부직원만 자동으로 채울 수 있습니다.`);
+        (r.grants || []).forEach((g) => need(GRANT_KINDS.includes(g.kind) && isAutoGrant(g.note) && g.days > 0, `${u.name}: 자동 내역이 올바르지 않습니다.`));
+        const map = { ...(u.annual || {}) }, k = { ...(map[year] || {}) };
+        k.일반휴가 = Number(r.일반휴가);
+        if (r.이월 === true) k.이월 = true; else delete k.이월;
+        const list = (k.내역 || []).filter((g) => !isAutoGrant(g.note)).concat((r.grants || []).map((g) => ({ kind: g.kind, days: g.days, date: '', note: g.note })));
+        if (list.length) k.내역 = list; else delete k.내역;
+        map[year] = k; u.annual = map;
+      });
+      log(a, 'user', `${year}년 휴가 자동 채우기`, '', `${rows.length}명`);
+      return result(a, { changed: rows.length });
+    },
     setDsStaff(token, email, on) {
       const a = admin(token); const u = db.users.find((x) => x.email === email); need(u, '팀원을 찾을 수 없습니다.');
       if (!!u.ds !== !!on) { u.ds = !!on; log(a, 'user', on ? 'DS직원 지정' : 'DS직원 해제', email, u.name); }
@@ -1660,7 +1675,50 @@ function derive() {
  * 휴가 현황 — 참고용. PM이 연도별로 일반휴가·특별휴가·대체휴가 부여 일수를 따로 입력하고,
  * 사용(연차·반차, 예정 포함)은 합계에서 함께 뺀다. granted: 세 종류 합계 (입력 없으면 null)
  */
-const ANNUAL_KINDS = ['일반휴가', '특별휴가', '대체휴가'];
+const ANNUAL_KINDS = ['일반휴가', '이월', '특별휴가', '대체휴가']; // 이월 = 작년 남은 휴가 (이월 표시가 있는 해만, 그때그때 계산)
+// 외부직원 휴가 자동 채우기 (서버 Code.gs isAutoGrant_ · NOTE_CONTRACT와 같게)
+const isAutoGrant = (note) => note === '생일' || /^근속 \d+년$/.test(note);
+const CONTRACT_KEY = '최초 계약';
+/** '2024', '2024-03', '2024.3', '2024년 3월' → { y: 2024, m: 3 } (월은 없으면 0) */
+function parseContract(v) {
+  const x = /^(20\d{2})\s*(?:[-./]|년)?\s*(?:(\d{1,2})\s*월?)?/.exec(String(v || '').trim());
+  if (!x) return null;
+  const m = x[2] ? Number(x[2]) : 0;
+  return m > 12 ? null : { y: Number(x[1]), m };
+}
+/**
+ * 외부직원(DS직원 · PM 제외) 한 해 휴가 계산 — 일반휴가(월 1일, 그해 들어오면 남은 달 수) + 특별휴가: 생일 1 · 근속 3년마다 1 · 작년 남은 휴가 이월
+ * profiles: 직원 노트 기본 정보 { email: { fields } }
+ */
+function annualFillPlan(year, profiles) {
+  year = Number(year);
+  const prevYear = String(year - 1);
+  return S.users.filter((u) => !u.ds && u.role !== 'pm').map((u) => {
+    const f = ((profiles || {})[u.email] || {}).fields || {};
+    const raw = f[CONTRACT_KEY] || '', c = parseContract(raw);
+    const notes = [];
+    let on = true;
+    if (f['재계약 ' + year] === '종료') { on = false; notes.push(`${year}년 재계약 종료`); }
+    if (c && c.y > year) { on = false; notes.push('계약 전'); }
+    if (raw && !c) notes.push('최초 계약 형식 확인');
+    if (!raw) notes.push('최초 계약 미입력 → 근속 0');
+    const base = c && c.y === year ? (c.m ? 13 - c.m : 12) : 12;
+    if (c && c.y === year && !c.m) notes.push('계약 월 미입력 → 12일');
+    const tenure = c && year - c.y >= 3 ? Math.floor((year - c.y) / 3) : 0;
+    const prev = annualOf(u.email, u.annual, prevYear);
+    const joined = !!c && c.y >= year; // 올해(또는 이후) 들어온 사람은 이월 없음
+    const carryOn = !joined && prev.granted !== null; // 이월 표시 (일수는 작년 남은 휴가를 따라 계속 바뀜)
+    const carry = carryOn && prev.left > 0 ? prev.left : 0;
+    if (joined) notes.push(`${year}년 입사 → 이월 없음`);
+    else if (prev.granted === null) notes.push(`${prevYear}년 부여 없음 → 이월 0`);
+    else if (prev.left < 0) notes.push(`${prevYear}년 ${-prev.left}일 초과 사용 (차감 안 함)`);
+    const grants = [{ kind: '특별휴가', days: 1, note: '생일' }];
+    if (tenure) grants.push({ kind: '특별휴가', days: tenure, note: `근속 ${year - c.y}년` });
+    const cur = (u.annual || {})[String(year)];
+    if (cur && (typeof cur === 'number' || typeof cur.일반휴가 === 'number' || (cur.내역 || []).length)) notes.push('기존 값 바꿈');
+    return { u, raw, base, tenure, carry, carryOn, grants, total: base + carry + grants.reduce((s2, g) => s2 + g.days, 0), notes, on };
+  }).sort((a, b) => (a.u.part || '').localeCompare(b.u.part || '') || a.u.name.localeCompare(b.u.name));
+}
 const GRANT_KINDS = ['특별휴가', '대체휴가']; // 생길 때마다 한 줄씩 쌓는 부여 내역
 function annualOf(email, map, year) {
   const used = S.leaves.filter((l) => l.email === email && l.startDate.startsWith(year) && (l.type === '연차' || HALF[l.type])).reduce((s, l) => s + workdays(l), 0);
@@ -1670,6 +1728,10 @@ function annualOf(email, map, year) {
   const list = Array.isArray(src.내역) ? src.내역 : [];
   const kinds = { 내역: list };
   if (typeof src.일반휴가 === 'number') kinds.일반휴가 = src.일반휴가;
+  if (src.이월 === true) { // 작년 남은 휴가 (모자라면 0 — 12월에 더 쓰면 올해 이월도 저절로 줄어듦)
+    const prev = annualOf(email, map, String(Number(year) - 1));
+    kinds.이월 = prev.left > 0 ? prev.left : 0;
+  }
   GRANT_KINDS.forEach((k) => {
     const mine = list.filter((g) => g.kind === k);
     if (mine.length) kinds[k] = mine.reduce((sum, g) => sum + g.days, 0);
@@ -3038,17 +3100,19 @@ function openAnnualForm(year, draft) {
       <div class="filters" style="margin-bottom:8px">
         <select data-year>${[thisYear, thisYear + 1].map((y) => `<option ${String(y) === year ? 'selected' : ''}>${y}</option>`).join('')}</select>
         <span class="muted small">년 부여 일수 (0.25일 단위, 비우면 없음)</span>
+        <span style="flex:1"></span><button class="btn sm" data-fill>외부직원 자동 채우기</button>
       </div>
-      <div class="infobox" style="margin:0 0 10px">남은 휴가 = 일반휴가 + 특별휴가 + 대체휴가 − 사용(연차·반차, 예정 포함). 본인과 PM만 볼 수 있고 참고용입니다.<br>
+      <div class="infobox" style="margin:0 0 10px">남은 휴가 = 일반휴가 + 이월 + 특별휴가 + 대체휴가 − 사용(연차·반차, 예정 포함). 본인과 PM만 볼 수 있고 참고용입니다.<br>
         <span class="muted small">특별휴가 · 대체휴가는 생길 때마다 [내역]에서 한 줄씩 추가하세요 (생긴 날 · 일수 · 사유). 합계는 자동으로 계산돼요.</span></div>
       <div class="card table-wrap"><table>
-        <thead><tr><th>이름</th><th class="num">사용</th><th class="num">일반휴가</th><th class="num">특별휴가</th><th class="num">대체휴가</th><th></th></tr></thead>
+        <thead><tr><th>이름</th><th class="num">사용</th><th class="num">일반휴가</th><th class="num">이월</th><th class="num">특별휴가</th><th class="num">대체휴가</th><th></th></tr></thead>
         <tbody>${people.map((u) => {
           const an = annualOf(u.email, u.annual, year);
           const n = an.kinds.내역.length;
           return `<tr><td style="white-space:nowrap">${esc(u.name)} <span class="muted small">${esc(u.part || 'PM')}</span></td>
           <td class="num">${an.used}</td>
           <td class="num"><input type="number" min="0" max="60" step="0.25" inputmode="decimal" data-email="${esc(u.email)}" value="${esc(u.email in draft ? draft[u.email] : cur(u))}" class="num-input"></td>
+          <td class="num">${typeof an.kinds.이월 === 'number' ? an.kinds.이월 : '<span class="muted">-</span>'}</td>
           <td class="num">${typeof an.kinds.특별휴가 === 'number' ? an.kinds.특별휴가 : '<span class="muted">-</span>'}</td>
           <td class="num">${typeof an.kinds.대체휴가 === 'number' ? an.kinds.대체휴가 : '<span class="muted">-</span>'}</td>
           <td><button class="btn sm" data-grants="${esc(u.email)}">내역${n ? ` ${n}` : ''}</button></td></tr>`;
@@ -3065,6 +3129,7 @@ function openAnnualForm(year, draft) {
     return days;
   };
   m.querySelector('[data-year]').onchange = (e) => openAnnualForm(e.target.value);
+  m.querySelector('[data-fill]').onclick = () => openAnnualFill(year);
   m.querySelectorAll('[data-grants]').forEach((b) => (b.onclick = () => openGrantForm(year, b.dataset.grants, changed())));
   m.querySelector('[data-save]').onclick = () => {
     const days = changed();
@@ -3072,6 +3137,49 @@ function openAnnualForm(year, draft) {
     run(api('setAnnualDays', year, days), `${year}년 일반휴가 일수를 저장했습니다.`);
   };
   m.querySelector('.modal').classList.add('wide');
+}
+
+/** 외부직원 휴가 자동 채우기 — 규칙대로 계산한 표를 보여 주고, 고른 사람만 적용 */
+async function openAnnualFill(year) {
+  let profiles = N.d && N.d.profiles;
+  if (!profiles) {
+    loading(true);
+    try { N.d = await api('getNotes'); N.loaded = true; profiles = N.d.profiles; }
+    catch (e) { loading(false); return handleError(e); }
+    loading(false);
+  }
+  const plan = annualFillPlan(year, profiles);
+  const back = () => openAnnualForm(year);
+  const num = (n) => (n ? n : '<span class="muted">0</span>');
+  const m = openModal(`<header><h3>${year}년 외부직원 휴가 자동 채우기</h3><button class="btn ghost sm" data-back>← 표로</button></header>
+    <div class="content">
+      <div class="infobox" style="margin:0 0 10px"><b>일반휴가</b> 월 1일 (12일, ${year}년 중간에 들어오면 계약 월부터 남은 달 수 — 4월이면 9일)<br>
+        <b>특별휴가</b> 생일 1일 · 근속 3년마다 1일 (직원 노트 '최초 계약' 연도 기준) · ${year - 1}년 남은 휴가 이월<br>
+        <span class="muted small">DS직원은 빠져요. 다시 채우면 자동으로 만든 줄(생일 · 근속 · 이월)만 바뀌고, 직접 넣은 대체휴가 등은 그대로예요. 이월은 ${year - 1}년 남은 휴가를 따라 자동으로 바뀌어요 (12월에 더 쓰면 그만큼 줄어듦).</span></div>
+      <div class="card table-wrap"><table>
+        <thead><tr><th><input type="checkbox" data-all aria-label="전체 선택"></th><th>이름</th><th>최초 계약</th><th class="num">일반</th><th class="num">생일</th><th class="num">근속</th><th class="num">이월 <span class="muted small">(지금)</span></th><th class="num">합계</th><th>참고</th></tr></thead>
+        <tbody>${plan.map((p, i) => `<tr class="${p.on ? '' : 'muted'}"><td><input type="checkbox" data-i="${i}" ${p.on ? 'checked' : ''}></td>
+          <td style="white-space:nowrap">${esc(p.u.name)} <span class="muted small">${esc(p.u.vendor || p.u.part || '')}</span></td>
+          <td>${p.raw ? esc(p.raw) : '<span class="muted">—</span>'}</td>
+          <td class="num">${p.base}</td><td class="num">1</td><td class="num">${num(p.tenure)}</td><td class="num">${num(p.carry)}</td><td class="num"><b>${p.total}</b></td>
+          <td class="small muted">${esc(p.notes.join(' · '))}</td></tr>`).join('') || '<tr><td colspan="9" class="empty">외부직원이 없습니다.</td></tr>'}</tbody></table></div>
+    </div>
+    <footer><button class="btn" data-back>취소</button><span class="spacer"></span><button class="btn primary" data-save>적용</button></footer>`);
+  m.querySelector('.modal').classList.add('wide');
+  const boxes = [...m.querySelectorAll('[data-i]')];
+  const count = () => { const n = boxes.filter((b) => b.checked).length; m.querySelector('[data-save]').textContent = `${n}명 적용`; m.querySelector('[data-save]').disabled = !n; };
+  m.querySelector('[data-all]').checked = boxes.length > 0 && boxes.every((b) => b.checked);
+  m.querySelectorAll('[data-back]').forEach((b) => (b.onclick = back));
+  m.addEventListener('change', (e) => {
+    if (e.target.matches('[data-all]')) boxes.forEach((b) => (b.checked = e.target.checked));
+    count();
+  });
+  count();
+  m.querySelector('[data-save]').onclick = () => {
+    const rows = boxes.filter((b) => b.checked).map((b) => { const p = plan[+b.dataset.i]; return { email: p.u.email, 일반휴가: p.base, 이월: p.carryOn, grants: p.grants }; });
+    if (!rows.length) return;
+    run(api('fillAnnual', year, rows), `${year}년 외부직원 ${rows.length}명 휴가를 채웠습니다.`, back);
+  };
 }
 
 /** 한 사람의 특별·대체휴가 부여 내역 (생긴 날 · 일수 · 사유) — 저장하면 휴가 일수 입력 표로 돌아감 */
@@ -3823,7 +3931,7 @@ function viewNotePerson(email) {
   const pf = d.profiles[email] || { fields: {}, memo: '' };
   const all = d.notes.filter((n) => n.email === email);
   const list = N.kindF ? all.filter((n) => n.kind === N.kindF) : all;
-  const extra = Object.keys(pf.fields || {}).filter((k) => !d.fields.includes(k) && k !== '업체명' && !/^재계약 \d{4}$/.test(k)); // 항목에서 뺐지만 값이 남은 것
+  const extra = Object.keys(pf.fields || {}).filter((k) => !d.fields.includes(k) && k !== '업체명' && k !== CONTRACT_KEY && !/^재계약 \d{4}$/.test(k)); // 항목에서 뺐지만 값이 남은 것
   return `
     <div class="section-title" style="margin-top:4px"><span><button class="btn sm ghost" data-act="noteBack">‹ 목록</button> <b style="font-size:17px">${esc(u.name)}</b> <span class="muted small">${esc(drawPart(u))}</span></span>
       <span style="display:flex;gap:6px"><button class="btn" data-act="noteCsv" data-v="${esc(email)}" ${all.length ? '' : 'disabled'}>CSV</button><button class="btn primary" data-act="noteNew" data-v="${esc(email)}">+ 기록</button></span></div>
@@ -3833,6 +3941,7 @@ function viewNotePerson(email) {
           const past = Object.keys(pf.fields || {}).filter((k) => /^재계약 \d{4}$/.test(k) && k !== renewKey(d.renewYear)).sort().reverse();
           return past.length ? ` <span class="muted small">(${past.map((k) => `${k.slice(4)}년 ${esc(pf.fields[k])}`).join(' · ')})</span>` : '';
         })()}</dd>
+        <dt>최초 계약</dt><dd>${(pf.fields || {})[CONTRACT_KEY] ? esc(pf.fields[CONTRACT_KEY]) : '<span class="muted">—</span>'}</dd>
         ${d.fields.map((k) => `<dt>${esc(k)}</dt><dd>${pf.fields && pf.fields[k] ? esc(pf.fields[k]) : '<span class="muted">—</span>'}</dd>`).join('')}
         ${extra.map((k) => `<dt class="muted">${esc(k)}</dt><dd class="muted">${esc(pf.fields[k])}</dd>`).join('')}</dl>
       ${pf.memo ? `<div class="pc-memo">${memoBlock(pf.memo, 'small')}</div>` : ''}</div>
@@ -3891,6 +4000,8 @@ function openProfileForm(email) {
           <datalist id="vendor-list">${[...new Set(Object.values(d.profiles).map((x) => (x.fields || {}).업체명).filter(Boolean))].map((v) => `<option value="${esc(v)}">`).join('')}</datalist></div>
         <div class="field"><label>${d.renewYear}년 재계약</label><div class="seg" data-renew>${['', ...d.renewOptions].map((v) => `<button type="button" data-rv="${esc(v)}" class="${((pf.fields || {})[renewKey(d.renewYear)] || '') === v ? 'on' : ''}">${v ? esc(v) : '미입력'}</button>`).join('')}</div></div>
       </div>
+      <div class="field"><label>최초 계약 <span class="muted" style="font-weight:400">처음 계약한 연도 · 월 (예: 2024 또는 2027-04)</span></label><input name="pcontract" maxlength="20" value="${esc((pf.fields || {})[CONTRACT_KEY] || '')}" placeholder="예: 2024-03">
+        <div class="muted small">외부직원 휴가 자동 채우기에 써요: 3년마다 근속 +1일, 그해 중간에 들어오면 남은 달 수만큼.</div></div>
       ${d.fields.map((k, i) => `<div class="field"><label>${esc(k)}</label><input data-pf="${i}" maxlength="200" value="${esc((pf.fields || {})[k] || '')}"></div>`).join('')}
       <div class="field"><label>메모</label><textarea name="pmemo" rows="3" maxlength="${MEMO_MAX}" data-grow placeholder="그 밖에 기억할 것">${esc(pf.memo || '')}</textarea></div>
       <p class="muted small" style="margin:0">항목은 목록 화면의 [기본 정보 항목]에서 바꿀 수 있어요.</p>
@@ -3899,7 +4010,9 @@ function openProfileForm(email) {
   let renew = (pf.fields || {})[renewKey(d.renewYear)] || '';
   m.querySelectorAll('[data-rv]').forEach((b) => (b.onclick = () => { renew = b.dataset.rv; m.querySelectorAll('[data-rv]').forEach((x) => x.classList.toggle('on', x === b)); }));
   m.querySelector('[data-save]').onclick = () => {
-    const fields = { 업체명: m.querySelector('[name=pvendor]').value, [renewKey(d.renewYear)]: renew };
+    const contract = m.querySelector('[name=pcontract]').value.trim();
+    if (contract && !parseContract(contract)) return toast('최초 계약은 2024 또는 2024-03처럼 적어 주세요.', true);
+    const fields = { 업체명: m.querySelector('[name=pvendor]').value, [renewKey(d.renewYear)]: renew, [CONTRACT_KEY]: contract };
     d.fields.forEach((k, i) => (fields[k] = m.querySelector(`[data-pf="${i}"]`).value));
     runNotes(api('saveProfile', email, { fields, memo: m.querySelector('[name=pmemo]').value }), '저장했습니다.');
   };
@@ -4371,6 +4484,9 @@ const GUIDE = [
   ] },
 ];
 const UPDATES = [
+  { d: '2026-12-07', items: [
+    { x: "휴가 일수 입력에 [외부직원 자동 채우기]가 생겼어요. 월 1일(중간 입사는 남은 달 수) + 생일 1일 + 근속 3년마다 1일 + 작년 남은 휴가 이월을 계산해서 한 번에 넣어요. 근속은 직원 노트 기본 정보의 '최초 계약'(예: 2024-03)으로 계산해요.", r: 'pm' },
+  ] },
   { d: '2026-12-04', items: [
     { x: "업무 일정 캘린더에 내 휴가 · 반차도 함께 보여요 ('내 연차'처럼 표시). 다른 사람 휴가는 보이지 않아요." },
   ] },
