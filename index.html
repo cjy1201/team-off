@@ -3012,7 +3012,8 @@ function pickBySearch(text, exactOnly) {
 }
 
 function viewAll() {
-  const f = ui.allFilter, today = todayStr(), year = today.slice(0, 4);
+  const f = ui.allFilter, today = todayStr(), thisYear = Number(today.slice(0, 4));
+  const year = String(ui.usageYear && Math.abs(Number(ui.usageYear) - thisYear) <= 1 ? ui.usageYear : thisYear); // 사용 현황 연도 (작년 · 올해 · 내년)
   const part = canSeeAll() ? ui.part : S.me.part;
   // 휴가 사용 현황(개수)은 PM 전체, PL은 자기 파트만, '전체 일정 조회' 권한자는 DS직원이 아닌 사람만 (서버가 usage 표시)
   const extOnly = !isAdmin() && !isPL() && !!S.me.viewAll;
@@ -3081,8 +3082,8 @@ function viewAll() {
     </div>
     ${isAdmin() ? '' : `<div class="infobox" style="margin:0 0 12px">${canSeeAll() ? '전체 직원' : esc(part) + ' 파트원'}의 일정을 볼 수 있습니다. 수정·삭제는 본인(지나지 않은 일정) 또는 PM만 할 수 있습니다.</div>`}
     ${personAll ? personHtml : `<div class="list">${listHtml(list)}</div>`}
-    ${usagePart === null ? '' : `<div class="section-title"><span>${year}년 ${usagePart ? esc(usagePart) + ' 파트 ' : extOnly ? '휴가 ' : '팀원별 '}사용 현황 <span class="muted small">(주말·공휴일 제외 일수, 예정 포함 · 이름을 누르면 그 사람 일정 전체)</span></span>
-      ${isAdmin() ? '<button class="btn sm" data-act="annualForm">휴가 일수 입력</button>' : ''}</div>
+    ${usagePart === null ? '' : `<div class="section-title"><span><select data-act="usageYear" aria-label="사용 현황 연도" style="width:auto;padding:2px 6px;font-weight:600">${[thisYear - 1, thisYear, thisYear + 1].map((y) => `<option value="${y}" ${String(y) === year ? 'selected' : ''}>${y}년</option>`).join('')}</select> ${usagePart ? esc(usagePart) + ' 파트 ' : extOnly ? '휴가 ' : '팀원별 '}사용 현황 <span class="muted small">(주말·공휴일 제외 일수, 예정 포함 · 이름을 누르면 그 사람 일정 전체)</span></span>
+      ${isAdmin() ? `<button class="btn sm" data-act="annualForm" data-v="${year}">휴가 일수 입력</button>` : ''}</div>
     <div class="card table-wrap"><table>
       <thead><tr>${th('name', '이름', false)}${th('annual', '연차')}${th('half', '반차·반반차')}${th('total', '연차 합계')}${th('edu', '연수/교육')}${th('etc', '기타')}${showAnnual ? th('granted', '부여 합계') + th('left', '남은 휴가') : ''}</tr></thead>
       <tbody>${rows || `<tr><td colspan="8" class="muted">${extOnly ? 'DS직원이 아닌 직원이 없습니다.' : '직원이 없습니다.'}</td></tr>`}</tbody></table></div>`}`;
@@ -3098,7 +3099,7 @@ function openAnnualForm(year, draft) {
   const m = openModal(`<header><h3>휴가 일수 입력</h3><button class="btn ghost sm" data-close>닫기</button></header>
     <div class="content">
       <div class="filters" style="margin-bottom:8px">
-        <select data-year>${[thisYear, thisYear + 1].map((y) => `<option ${String(y) === year ? 'selected' : ''}>${y}</option>`).join('')}</select>
+        <select data-year>${[thisYear - 1, thisYear, thisYear + 1].map((y) => `<option ${String(y) === year ? 'selected' : ''}>${y}</option>`).join('')}</select>
         <span class="muted small">년 부여 일수 (0.25일 단위, 비우면 없음)</span>
         <span style="flex:1"></span><button class="btn sm" data-fill>외부직원 자동 채우기</button>
       </div>
@@ -4485,6 +4486,7 @@ const GUIDE = [
 ];
 const UPDATES = [
   { d: '2026-12-07', items: [
+    { x: '휴가 사용 현황 표에서 연도(작년 · 올해 · 내년)를 골라 볼 수 있어요. 내년 부여 일수 · 예정된 휴가를 미리 보고, 해가 바뀐 뒤에도 지난해 현황을 다시 볼 수 있어요.', r: 'usage' },
     { x: "휴가 일수 입력에 [외부직원 자동 채우기]가 생겼어요. 월 1일(중간 입사는 남은 달 수) + 생일 1일 + 근속 3년마다 1일 + 작년 남은 휴가 이월을 계산해서 한 번에 넣어요. 근속은 직원 노트 기본 정보의 '최초 계약'(예: 2024-03)으로 계산해요.", r: 'pm' },
   ] },
   { d: '2026-12-04', items: [
@@ -5502,7 +5504,7 @@ document.addEventListener('click', (e) => {
     case 'news': openNews(); break;
     case 'guide': openGuide(); break;
     case 'setTheme': setTheme(v); break;
-    case 'annualForm': openAnnualForm(); break;
+    case 'annualForm': openAnnualForm(v); break;
     case 'bulkLeaves': openLeaveBulkForm(); break;
     case 'newsGo': goNews(v); break;
     case 'reloadHistory': HX.loaded = false; HX.error = ''; render(); break;
@@ -5556,6 +5558,7 @@ document.addEventListener('change', (e) => {
     case 'noteSort': N.sort = t.value; render(); break;
     case 'noteVendor': N.vendorF = t.value; render(); break;
     case 'noteRenew': N.renewF = t.value; render(); break;
+    case 'usageYear': ui.usageYear = t.value; render(); break;
     case 'dsToggle': {
       const u = S.users.find((x) => x.email === t.dataset.v);
       run(api('setDsStaff', t.dataset.v, t.checked), `${u ? u.name + '님을 ' : ''}DS직원${t.checked ? '으로 지정' : '에서 해제'}했습니다.`);
