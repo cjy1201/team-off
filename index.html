@@ -296,6 +296,9 @@
   .todo-grip { flex: none; width: 16px; color: var(--muted); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; text-align: center; letter-spacing: -3px; font-size: 13px; }
   .todo-grip.off { cursor: default; }
   .todo-row.dragging { opacity: .35; }
+  .todo-row.ins-before { box-shadow: inset 0 2px 0 var(--primary); }
+  .todo-sec.ins-end .todo-list { box-shadow: inset 0 -2px 0 var(--primary); }
+  .todo-sec.ins-end .todo-empty { box-shadow: inset 0 2px 0 var(--primary); }
   .todo-ghost { background: var(--surface); border: 1px solid var(--primary); border-radius: 8px; box-shadow: 0 6px 18px rgba(0,0,0,.25); padding: 7px 8px; }
   body.todo-dragging { user-select: none; -webkit-user-select: none; cursor: grabbing; }
   @media (max-width: 640px) { .todo-tip { display: none; } }
@@ -951,7 +954,7 @@ const Mock = (() => {
       reqPending: Mock._reqState ? Mock._reqState(u).pending : 0,
       myNotes: (db.notes || []).filter((x) => x.email === u.email && x.shared).map((x) => ({ id: x.id, date: x.date, kind: x.kind, title: x.title, body: x.body })).sort((a, b) => (a.date < b.date ? 1 : -1)),
       noteDue: pm && Mock._notes ? Mock._notes().due : 0,
-      todos: (db.todos || []).filter((x) => x.email === u.email).map((x) => ({ id: x.id, text: x.text, due: x.due || '', memo: x.memo || '', done: !!x.done, doneAt: x.doneAt || '', createdAt: x.createdAt || '', cat: x.cat || '' })),
+      todos: (db.todos || []).filter((x) => x.email === u.email).map((x) => ({ id: x.id, text: x.text, due: x.due || '', memo: x.memo || '', done: !!x.done, doneAt: x.doneAt || '', createdAt: x.createdAt || '', cat: x.cat || '', ord: x.ord === undefined || x.ord === '' ? '' : x.ord })),
       noteTodos: pm && Mock._noteTodos ? Mock._noteTodos() : [],
     };
   };
@@ -1371,6 +1374,12 @@ const Mock = (() => {
       persist(); return this._todos(u);
     },
     setTodoDone(token, id, done) { const u = auth(token); Object.assign(this._myTodo(u, id), { done: !!done, doneAt: done ? new Date().toISOString() : '' }); persist(); return this._todos(u); },
+    reorderTodos(token, cat, ids) {
+      const u = auth(token); need(Array.isArray(ids) && ids.length <= 300, '순서를 확인하세요.');
+      cat = String(cat || '').replace(/^#/, '').trim().slice(0, 20);
+      ids.map((id) => this._myTodo(u, id)).forEach((t, i) => Object.assign(t, { cat, ord: i }));
+      persist(); return this._todos(u);
+    },
     deleteTodo(token, id) { const u = auth(token); this._myTodo(u, id); db.todos = db.todos.filter((x) => x.id !== id); persist(); return this._todos(u); },
     saveEarly(token, i) {
       const u = this._earlyAuth(token); db.early = db.early || [];
@@ -3127,12 +3136,16 @@ function toggleTodoFold(key) {
   try { localStorage.setItem(TODO_FOLD_KEY, JSON.stringify(ui.todoFolds)); } catch (e) {}
   render();
 }
-// 지난 기한 → 오늘 → 예정(가까운 순) → 기한 없음(등록 순)
-const todoOrder = (a, b) => (a.due ? 0 : 1) - (b.due ? 0 : 1) || String(a.due).localeCompare(String(b.due)) || String(a.createdAt).localeCompare(String(b.createdAt));
+// 끌어서 정한 순서(ord)가 먼저, 순서 없는 새 할 일은 그 아래: 지난 기한 → 오늘 → 예정(가까운 순) → 기한 없음(등록 순)
+const hasOrd = (x) => x.ord !== '' && x.ord !== undefined && x.ord !== null;
+const todoOrder = (a, b) => (hasOrd(a) ? 0 : 1) - (hasOrd(b) ? 0 : 1) || (hasOrd(a) && hasOrd(b) ? a.ord - b.ord : 0)
+  || (a.due ? 0 : 1) - (b.due ? 0 : 1) || String(a.due).localeCompare(String(b.due)) || String(a.createdAt).localeCompare(String(b.createdAt));
+/** 한 분류의 안 끝난 할 일 (화면에 보이는 순서) */
+const todosInCat = (cat) => (S.todos || []).filter((x) => !x.done && (x.cat || '') === cat).sort(todoOrder);
 function todoSection() {
   const t = todayStr();
   if (ui.todoCat === undefined) { try { ui.todoCat = localStorage.getItem(TODO_CAT_KEY) || ''; } catch (e) { ui.todoCat = ''; } }
-  const mine = (S.todos || []).filter((x) => !x.done).map((x) => ({ k: 'm', id: x.id, text: x.text, due: x.due, memo: x.memo, cat: x.cat || '', createdAt: x.createdAt }));
+  const mine = (S.todos || []).filter((x) => !x.done).map((x) => ({ k: 'm', id: x.id, text: x.text, due: x.due, memo: x.memo, cat: x.cat || '', ord: x.ord, createdAt: x.createdAt }));
   const notes = (S.noteTodos || []).map((x) => ({ k: 'n', id: x.noteId + '|' + x.todoId, text: x.text, due: x.due, who: x.name, email: x.email, createdAt: x.noteDate }));
   const cats = todoCats();
   const folds = todoFolds();
@@ -3142,7 +3155,7 @@ function todoSection() {
   const sel = ui.todoDue || '';
   const chips = todoChips();
   const row = (x) => `<div class="todo-row" data-tid="${esc(x.k === 'm' ? x.id : '')}">
-      ${x.k === 'm' ? `<span class="todo-grip" data-grip="${esc(x.id)}" title="끌어서 다른 분류로 옮기기" aria-label="끌어서 분류 옮기기">⋮⋮</span>` : '<span class="todo-grip off"></span>'}
+      ${x.k === 'm' ? `<span class="todo-grip" data-grip="${esc(x.id)}" title="끌어서 순서 바꾸기 · 다른 분류로 옮기기" aria-label="끌어서 옮기기">⋮⋮</span>` : '<span class="todo-grip off"></span>'}
       <input type="checkbox" data-act="${x.k === 'm' ? 'todoDone' : 'noteTodoDone'}" data-v="${esc(x.id)}" aria-label="완료">
       <button class="todo-text" data-act="${x.k === 'm' ? 'todoEdit' : 'todoNote'}" data-v="${esc(x.k === 'm' ? x.id : x.email)}">${esc(x.text)}${x.memo ? ' <span class="muted small">· 메모</span>' : ''}</button>
       ${x.k === 'n' ? `<span class="badge" title="직원 노트 후속 조치">${esc(x.who)}</span>` : ''}${todoDueBadge(x.due)}</div>`;
@@ -3175,26 +3188,45 @@ function todoSection() {
         ${ui.todoShowDone ? `<div class="todo-list">${(recentDone.length ? recentDone : done.slice(0, 10)).map(doneRow).join('')}</div>` : ''}` : ''}
     </div>`;
 }
-/** 할 일을 다른 분류로 옮기기 (끌어다 놓기) — 먼저 화면에 반영하고 저장 */
-async function moveTodo(id, cat) {
+/** 끌어다 놓기: cat 섹션의 index 자리로 옮기기 (같은 섹션이면 순서만, 다른 섹션이면 분류도) — 먼저 화면에 반영하고 저장 */
+async function dropTodo(id, cat, index) {
   const x = (S.todos || []).find((y) => y.id === id);
-  if (!x || (x.cat || '') === cat) return;
-  const old = x.cat || '';
-  x.cat = cat; render();
-  try { applyTodos(await api('saveTodo', { id, text: x.text, due: x.due, memo: x.memo, cat })); render(); toast(cat ? `'${cat}'(으)로 옮겼어요.` : "'분류 없음'으로 옮겼어요."); }
-  catch (e) { x.cat = old; render(); handleError(e); }
+  if (!x) return;
+  const from = x.cat || '';
+  const list = todosInCat(cat).filter((y) => y.id !== id);
+  const at = Math.max(0, Math.min(index, list.length));
+  if (from === cat && todosInCat(cat).findIndex((y) => y.id === id) === at) return; // 제자리
+  list.splice(at, 0, x);
+  const backup = (S.todos || []).map((y) => ({ id: y.id, cat: y.cat, ord: y.ord }));
+  list.forEach((y, i) => { y.cat = cat; y.ord = i; });
+  render();
+  try {
+    applyTodos(await api('reorderTodos', cat, list.map((y) => y.id))); render();
+    if (from !== cat) toast(cat ? `'${cat}'(으)로 옮겼어요.` : "'분류 없음'으로 옮겼어요.");
+  } catch (e) {
+    backup.forEach((b) => { const y = S.todos.find((z) => z.id === b.id); if (y) Object.assign(y, { cat: b.cat, ord: b.ord }); });
+    render(); handleError(e);
+  }
 }
 /*
  * 끌어서 옮기기 — 마우스 · 손가락 모두 (pointer 이벤트). 손잡이(⋮⋮)를 잡아야 시작해서 화면 스크롤과 안 부딪힘.
- * 놓은 곳의 섹션(data-drop)으로 분류를 바꾼다. 직원 노트 섹션은 놓을 수 없음.
+ * 놓은 섹션(data-drop)의 놓은 자리로 옮긴다 — 같은 섹션이면 순서만 바뀜. 직원 노트 섹션은 놓을 수 없음.
+ * 놓일 자리는 파란 줄로 보여준다 (ins-before: 그 줄 위, ins-end: 섹션 맨 아래).
  */
 (function todoDrag() {
   if (typeof document === 'undefined') return;
   let drag = null;
   const secAt = (x, y) => { const el = document.elementFromPoint(x, y); return el && el.closest ? el.closest('.todo-sec[data-drop]') : null; };
+  // 놓일 자리: 섹션 안에서 포인터보다 아래에 중심이 있는 첫 줄 앞 (끌고 있는 줄은 빼고 셈)
+  const slotAt = (sec, y) => {
+    const rows = [...sec.querySelectorAll('.todo-list .todo-row')].filter((r) => !r.classList.contains('dragging'));
+    const i = rows.findIndex((r) => { const b = r.getBoundingClientRect(); return y < b.top + b.height / 2; });
+    return { index: i < 0 ? rows.length : i, before: i < 0 ? null : rows[i] };
+  };
+  const unmark = () => document.querySelectorAll('.todo-row.ins-before, .todo-sec.ins-end').forEach((el) => el.classList.remove('ins-before', 'ins-end'));
   const clear = () => {
     if (!drag) return;
-    drag.ghost.remove(); drag.row.classList.remove('dragging');
+    drag.ghost.remove(); drag.row.classList.remove('dragging'); unmark();
     document.querySelectorAll('.todo-sec.drop-on').forEach((s) => s.classList.remove('drop-on'));
     document.body.classList.remove('todo-dragging');
     drag = null;
@@ -3221,14 +3253,18 @@ async function moveTodo(id, cat) {
     const sec = secAt(e.clientX, e.clientY);
     document.querySelectorAll('.todo-sec.drop-on').forEach((s) => { if (s !== sec) s.classList.remove('drop-on'); });
     if (sec) sec.classList.add('drop-on');
+    unmark();
+    if (sec && !sec.classList.contains('folded')) { const sl = slotAt(sec, e.clientY); if (sl.before) sl.before.classList.add('ins-before'); else sec.classList.add('ins-end'); }
     // 화면 끝에 가까우면 천천히 스크롤
     if (e.clientY < 60) window.scrollBy(0, -12); else if (e.clientY > window.innerHeight - 60) window.scrollBy(0, 12);
   }, { passive: false });
   document.addEventListener('pointerup', (e) => {
     if (!drag || e.pointerId !== drag.pid) return;
     const sec = secAt(e.clientX, e.clientY), id = drag.id;
+    // 접힌 섹션에 놓으면 맨 아래로
+    const index = sec ? (sec.classList.contains('folded') ? 1e9 : slotAt(sec, e.clientY).index) : 0;
     clear();
-    if (sec) moveTodo(id, sec.dataset.drop);
+    if (sec) dropTodo(id, sec.dataset.drop, index);
   });
   document.addEventListener('pointercancel', clear);
 })();
@@ -4824,7 +4860,7 @@ const GUIDE = [
 ];
 const UPDATES = [
   { d: '2026-12-09', items: [
-    { x: "할 일에 분류를 붙일 수 있어요. 한 번 고른 분류는 기억해서 다음 할 일에도 그대로 붙고, '#보고 주간보고'처럼 #으로 적어도 돼요. 분류별 섹션으로 나뉘어 보이고(제목을 누르면 접기), 왼쪽 ⋮⋮를 끌어 다른 분류로 옮길 수 있어요." },
+    { x: "할 일에 분류를 붙일 수 있어요. 한 번 고른 분류는 기억해서 다음 할 일에도 그대로 붙고, '#보고 주간보고'처럼 #으로 적어도 돼요. 분류별 섹션으로 나뉘어 보이고(제목을 누르면 접기), 왼쪽 ⋮⋮를 끌어 순서를 바꾸거나 다른 분류로 옮길 수 있어요." },
     { x: "[내 일정] 맨 위에 '할 일'이 생겼어요. 적고 Enter로 추가하고, 기한(오늘 · 내일 · 금요일 · 날짜)을 정할 수 있어요. 체크하면 완료, 누르면 수정 · 삭제. 나만 보여요. 기한이 오늘이거나 지난 할 일은 [내 일정] 메뉴에 숫자로 알려줘요." },
     { x: '직원 노트의 끝나지 않은 후속 조치도 할 일 목록에 함께 보여요. 체크하면 직원 노트에서도 완료돼요.', r: 'pm' },
     { x: "PM 메뉴를 정리했어요. 팀원 관리 · 공휴일 · 변경 이력은 [관리] 메뉴 하나로 모았어요 (안에서 골라요).", r: 'pm' },
