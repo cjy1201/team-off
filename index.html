@@ -270,6 +270,38 @@
   .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 16px; letter-spacing: 1px; }
   .chip.evt { background: var(--evt-bg); color: var(--evt); border: 1px solid var(--evt); font-weight: 600; }
   .chip.my-leave { font-weight: 600; }
+  .todo-card { padding: 12px 14px; margin: 0 0 10px; }
+  .todo-head { margin-bottom: 8px; }
+  .todo-add { display: flex; flex-direction: column; gap: 6px; margin-bottom: 6px; }
+  .todo-line { display: flex; gap: 6px; }
+  .todo-add [data-todo-input] { flex: 1; min-width: 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font-size: 14px; }
+  .todo-chips { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+  .todo-chips > button:not(.btn) { border: 1px solid var(--border); background: var(--surface); color: var(--muted); border-radius: 999px; padding: 4px 10px; font-size: 12px; }
+  .todo-chips > button.on { border-color: var(--primary); color: var(--primary); font-weight: 600; }
+  .todo-chips input[type=date] { padding: 3px 6px; font-size: 12px; width: 132px; max-width: 132px; min-width: 0; -webkit-appearance: none; appearance: none; }
+  .todo-list { display: flex; flex-direction: column; }
+  .todo-row { display: flex; align-items: center; gap: 8px; padding: 7px 2px; border-top: 1px solid var(--border); }
+  .todo-row input[type=checkbox] { width: 18px; height: 18px; flex: none; margin: 0; }
+  .todo-text { flex: 1; min-width: 0; text-align: left; border: 0; background: none; color: var(--text); padding: 0; font-size: 14px; word-break: break-all; cursor: pointer; }
+  .todo-row.done .todo-text { text-decoration: line-through; color: var(--muted); }
+  .todo-row .badge { flex: none; }
+  .todo-cat { flex: none; font-size: 11px; padding: 1px 7px; border-radius: 999px; background: var(--chip, rgba(127,127,127,.15)); color: var(--muted); }
+  .todo-tip { margin-left: 2px; }
+  .todo-secs { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+  .todo-sec { border-radius: 8px; padding: 2px 4px; border: 1px dashed transparent; }
+  .todo-sec.drop-on { border-color: var(--primary); background: rgba(79, 70, 229, .08); }
+  .todo-sec-h { display: flex; align-items: center; gap: 6px; width: 100%; border: 0; background: none; color: var(--text); font-weight: 600; font-size: 13px; padding: 6px 2px; text-align: left; cursor: pointer; }
+  .todo-sec-h .caret { width: 12px; color: var(--muted); }
+  .todo-empty { padding: 4px 2px 8px 20px; }
+  .todo-grip { flex: none; width: 16px; color: var(--muted); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; text-align: center; letter-spacing: -3px; font-size: 13px; }
+  .todo-grip.off { cursor: default; }
+  .todo-row.dragging { opacity: .35; }
+  .todo-ghost { background: var(--surface); border: 1px solid var(--primary); border-radius: 8px; box-shadow: 0 6px 18px rgba(0,0,0,.25); padding: 7px 8px; }
+  body.todo-dragging { user-select: none; -webkit-user-select: none; cursor: grabbing; }
+  @media (max-width: 640px) { .todo-tip { display: none; } }
+  .todo-due { flex: none; font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .todo-due.today { color: var(--primary); font-weight: 600; }
+  .todo-due.late { color: var(--danger); font-weight: 600; }
   .my-leave-row { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 13px; } .my-leave-row .chip { margin: 0; }
   .evt-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
   .evt-compact { margin-bottom: 12px; overflow: hidden; }
@@ -919,6 +951,8 @@ const Mock = (() => {
       reqPending: Mock._reqState ? Mock._reqState(u).pending : 0,
       myNotes: (db.notes || []).filter((x) => x.email === u.email && x.shared).map((x) => ({ id: x.id, date: x.date, kind: x.kind, title: x.title, body: x.body })).sort((a, b) => (a.date < b.date ? 1 : -1)),
       noteDue: pm && Mock._notes ? Mock._notes().due : 0,
+      todos: (db.todos || []).filter((x) => x.email === u.email).map((x) => ({ id: x.id, text: x.text, due: x.due || '', memo: x.memo || '', done: !!x.done, doneAt: x.doneAt || '', createdAt: x.createdAt || '', cat: x.cat || '' })),
+      noteTodos: pm && Mock._noteTodos ? Mock._noteTodos() : [],
     };
   };
   const result = (u, extra) => { persist(); return { state: state(u), ...extra }; };
@@ -1318,6 +1352,26 @@ const Mock = (() => {
     _earlyCan(u, email) { if (u.role === 'pm') return true; const x = db.users.find((y) => y.email === email); return !!x && x.role !== 'pm' && x.part === u.part; },
     _early(u) { return { items: (db.early || []).filter((x) => this._earlyCan(u, x.email)).map((x) => ({ ...x, name: nameOf(x.email), by: nameOf(x.createdBy) })).sort((a, b) => (a.date < b.date ? 1 : -1)) }; },
     getEarly(token) { return this._early(this._earlyAuth(token)); },
+    // 개인 할 일 (서버 Code.gs saveTodo · setTodoDone · deleteTodo와 같은 규칙 — 본인 것만)
+    _noteTodos() {
+      const out = [];
+      (db.notes || []).forEach((n) => (n.todos || []).forEach((t) => { if (!t.done) out.push({ noteId: n.id, todoId: t.id, text: t.text, due: t.due || '', email: n.email, name: nameOf(n.email), noteTitle: n.title || '', noteDate: n.date || '' }); }));
+      return out;
+    },
+    _todos(u) { return { todos: result(u).state.todos, noteTodos: u.role === 'pm' ? this._noteTodos() : [] }; },
+    _myTodo(u, id) { const t = (db.todos || []).find((x) => x.id === id && x.email === u.email); need(t, '할 일을 찾을 수 없습니다. 새로고침해 주세요.'); return t; },
+    saveTodo(token, i) {
+      const u = auth(token); db.todos = db.todos || [];
+      const text = String((i && i.text) || '').trim().slice(0, 100); need(text, '할 일을 적어 주세요.');
+      const due = String(i.due || ''); need(!due || /^\d{4}-\d{2}-\d{2}$/.test(due), '기한 날짜를 확인하세요.');
+      const memo = String(i.memo || '').trim().slice(0, 500);
+      const cat = String(i.cat || '').replace(/^#/, '').trim().slice(0, 20);
+      if (i.id) Object.assign(this._myTodo(u, i.id), { text, due, memo, cat });
+      else db.todos.push({ id: 'TD' + Date.now() + Math.random().toString(36).slice(2, 6), email: u.email, text, due, memo, cat, done: false, doneAt: '', createdAt: new Date().toISOString() });
+      persist(); return this._todos(u);
+    },
+    setTodoDone(token, id, done) { const u = auth(token); Object.assign(this._myTodo(u, id), { done: !!done, doneAt: done ? new Date().toISOString() : '' }); persist(); return this._todos(u); },
+    deleteTodo(token, id) { const u = auth(token); this._myTodo(u, id); db.todos = db.todos.filter((x) => x.id !== id); persist(); return this._todos(u); },
     saveEarly(token, i) {
       const u = this._earlyAuth(token); db.early = db.early || [];
       const ex = i.id ? db.early.find((x) => x.id === i.id) : null;
@@ -1910,7 +1964,9 @@ const BN_ICON = {
   more: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
 };
 /** 메뉴 옆 숫자 배지 — 요청함: 응답할 요청 수 */
-const tabBadge = (k) => (k === 'requests' && S && S.reqPending ? `<span class="tab-n">${S.reqPending}</span>` : k === 'notes' && S && S.noteDue ? `<span class="tab-n">${S.noteDue}</span>` : '');
+const tabBadge = (k) => (k === 'requests' && S && S.reqPending ? `<span class="tab-n">${S.reqPending}</span>` : k === 'notes' && S && S.noteDue ? `<span class="tab-n">${S.noteDue}</span>` : k === 'mine' && S && todoDueCount() ? `<span class="tab-n">${todoDueCount()}</span>` : '');
+/** 내 일정 메뉴 배지: 기한이 오늘이거나 지난 안 끝난 할 일 (PM은 직원 노트 후속 조치 포함) */
+const todoDueCount = () => { const t = todayStr(); return (S.todos || []).filter((x) => !x.done && x.due && x.due <= t).length + (S.noteTodos || []).filter((x) => x.due && x.due <= t).length; };
 /** 보이는 탭 (권한별) — 내 메뉴 순서(S.me.navOrder)대로, 순서에 없는 탭은 기본 순서로 뒤에 */
 function myTabs(defaultOrder) {
   const tabs = [['cal', '캘린더'], ['events', '중요 일정'], ['work', '업무 일정'], ['mine', '내 일정'], ['requests', '요청함']];
@@ -3026,6 +3082,208 @@ function openDrawView(id) {
   api('getDraw', id).then((r) => openDrawShow(r.draw, false)).catch((e) => toast(e.message || String(e), true));
 }
 
+/* ---------- 할 일 (내 일정 맨 위, 본인만) ---------- */
+/** 기한 표시: 지남(빨강) · 오늘 · 내일 · M/D(요일) */
+function todoDueBadge(due) {
+  if (!due) return '';
+  const t = todayStr();
+  const days = Math.round((parse(due) - parse(t)) / 864e5);
+  const d = parse(due);
+  const txt = days < 0 ? `${-days}일 지남` : days === 0 ? '오늘' : days === 1 ? '내일' : `${d.getMonth() + 1}/${d.getDate()}(${WEEK[d.getDay()]})`;
+  return `<span class="todo-due ${days < 0 ? 'late' : days === 0 ? 'today' : ''}">${txt}</span>`;
+}
+const TODO_NOTE_CAT = '직원 노트'; // PM 후속 조치가 자동으로 들어가는 분류
+const TODO_CAT_KEY = 'team-off-todo-cat'; // 마지막으로 고른 분류 (이 기기만) — 매번 고르지 않게
+/** 내 분류 목록: 내 할 일에 쓴 분류 (따로 관리하지 않음 — 새 분류는 이번에 고른 것까지) */
+function todoCats() {
+  const used = (S.todos || []).map((x) => x.cat).filter(Boolean);
+  const pick = ui.todoCat || '';
+  return [...new Set(used.concat(pick ? [pick] : []))].sort((a, b) => a.localeCompare(b));
+}
+/** '#보고 주간보고 쓰기' → { cat: '보고', text: '주간보고 쓰기' } (#은 어디에 있어도 첫 번째 것만) */
+function parseTodoTag(raw) {
+  const m = /(^|\s)#([^\s#]{1,20})(?=\s|$)/.exec(raw);
+  if (!m) return { text: raw.trim(), cat: null };
+  return { text: (raw.slice(0, m.index) + ' ' + raw.slice(m.index + m[0].length)).replace(/\s+/g, ' ').trim(), cat: m[2] };
+}
+function setTodoCat(c) {
+  ui.todoCat = c || '';
+  try { localStorage.setItem(TODO_CAT_KEY, ui.todoCat); } catch (e) {}
+}
+/** 빠른 입력의 기한 칩: 오늘 · 내일 · 이번 주 금요일(지났으면 다음 주) */
+function todoChips() {
+  const t = parse(todayStr());
+  const fri = addDays(t, ((5 - t.getDay() + 7) % 7) || 7);
+  return [['오늘', todayStr()], ['내일', ymd(addDays(t, 1))], [`금 ${fri.getMonth() + 1}/${fri.getDate()}`, ymd(fri)]];
+}
+const TODO_FOLD_KEY = 'team-off-todo-fold'; // 접어 둔 분류 섹션 (이 기기만)
+function todoFolds() {
+  if (!ui.todoFolds) { try { ui.todoFolds = JSON.parse(localStorage.getItem(TODO_FOLD_KEY) || '[]'); } catch (e) { ui.todoFolds = []; } }
+  return ui.todoFolds;
+}
+function toggleTodoFold(key) {
+  const f = todoFolds();
+  ui.todoFolds = f.includes(key) ? f.filter((x) => x !== key) : f.concat([key]);
+  try { localStorage.setItem(TODO_FOLD_KEY, JSON.stringify(ui.todoFolds)); } catch (e) {}
+  render();
+}
+// 지난 기한 → 오늘 → 예정(가까운 순) → 기한 없음(등록 순)
+const todoOrder = (a, b) => (a.due ? 0 : 1) - (b.due ? 0 : 1) || String(a.due).localeCompare(String(b.due)) || String(a.createdAt).localeCompare(String(b.createdAt));
+function todoSection() {
+  const t = todayStr();
+  if (ui.todoCat === undefined) { try { ui.todoCat = localStorage.getItem(TODO_CAT_KEY) || ''; } catch (e) { ui.todoCat = ''; } }
+  const mine = (S.todos || []).filter((x) => !x.done).map((x) => ({ k: 'm', id: x.id, text: x.text, due: x.due, memo: x.memo, cat: x.cat || '', createdAt: x.createdAt }));
+  const notes = (S.noteTodos || []).map((x) => ({ k: 'n', id: x.noteId + '|' + x.todoId, text: x.text, due: x.due, who: x.name, email: x.email, createdAt: x.noteDate }));
+  const cats = todoCats();
+  const folds = todoFolds();
+  const week = ymd(addDays(parse(t), -7));
+  const done = (S.todos || []).filter((x) => x.done).sort((a, b) => String(b.doneAt).localeCompare(String(a.doneAt)));
+  const recentDone = done.filter((x) => String(x.doneAt).slice(0, 10) >= week);
+  const sel = ui.todoDue || '';
+  const chips = todoChips();
+  const row = (x) => `<div class="todo-row" data-tid="${esc(x.k === 'm' ? x.id : '')}">
+      ${x.k === 'm' ? `<span class="todo-grip" data-grip="${esc(x.id)}" title="끌어서 다른 분류로 옮기기" aria-label="끌어서 분류 옮기기">⋮⋮</span>` : '<span class="todo-grip off"></span>'}
+      <input type="checkbox" data-act="${x.k === 'm' ? 'todoDone' : 'noteTodoDone'}" data-v="${esc(x.id)}" aria-label="완료">
+      <button class="todo-text" data-act="${x.k === 'm' ? 'todoEdit' : 'todoNote'}" data-v="${esc(x.k === 'm' ? x.id : x.email)}">${esc(x.text)}${x.memo ? ' <span class="muted small">· 메모</span>' : ''}</button>
+      ${x.k === 'n' ? `<span class="badge" title="직원 노트 후속 조치">${esc(x.who)}</span>` : ''}${todoDueBadge(x.due)}</div>`;
+  // 섹션: 분류 없음 → 분류(가나다) → 직원 노트(PM). 비어 있는 분류도 보여서 끌어다 놓을 수 있게
+  const section = (key, title, items, drop) => {
+    const folded = folds.includes(key);
+    return `<div class="todo-sec${folded ? ' folded' : ''}"${drop !== null ? ` data-drop="${esc(drop)}"` : ''}>
+      <button class="todo-sec-h" data-act="todoFold" data-v="${esc(key)}" aria-expanded="${!folded}"><span class="caret">${folded ? '▸' : '▾'}</span> ${esc(title)} <span class="muted small">${items.length}</span></button>
+      ${folded ? '' : items.length ? `<div class="todo-list">${items.sort(todoOrder).map(row).join('')}</div>` : '<div class="todo-empty muted small">비어 있어요</div>'}
+    </div>`;
+  };
+  const sections = [section('-', '분류 없음', mine.filter((x) => !x.cat), '')]
+    .concat(cats.map((c) => section('c:' + c, c, mine.filter((x) => x.cat === c), c)))
+    .concat(notes.length ? [section('note', TODO_NOTE_CAT, notes, null)] : []);
+  const doneRow = (x) => `<div class="todo-row done">
+      <span class="todo-grip off"></span><input type="checkbox" checked data-act="todoDone" data-v="${esc(x.id)}" aria-label="완료 취소">
+      <button class="todo-text" data-act="todoEdit" data-v="${esc(x.id)}">${esc(x.text)}</button>${x.cat ? `<span class="todo-cat">${esc(x.cat)}</span>` : ''}${todoDueBadge(x.due)}</div>`;
+  const openCount = mine.length + notes.length;
+  return `<div class="card todo-card">
+      <div class="todo-head"><b>할 일</b> <span class="muted small">${openCount ? `${openCount}개` : ''} · 나만 보여요</span></div>
+      <div class="todo-add">
+        <div class="todo-line"><input data-todo-input maxlength="100" placeholder="할 일을 적고 Enter" aria-label="새 할 일"><button type="button" class="btn primary" data-act="todoAdd">추가</button></div>
+        <div class="todo-chips"><span class="muted small">기한</span>${chips.map(([l, v]) => `<button type="button" class="${sel === v ? 'on' : ''}" data-act="todoDueChip" data-v="${v}">${l}</button>`).join('')}
+          <input type="date" data-act="todoDueDate" value="${chips.some(([, v]) => v === sel) ? '' : esc(sel)}" aria-label="기한 날짜" title="기한 날짜"></div>
+        <div class="todo-chips"><span class="muted small">분류</span><button type="button" class="${ui.todoCat ? '' : 'on'}" data-act="todoCat" data-v="">없음</button>${cats.map((c) => `<button type="button" class="${ui.todoCat === c ? 'on' : ''}" data-act="todoCat" data-v="${esc(c)}">${esc(c)}</button>`).join('')}<button type="button" data-act="todoCatNew" title="새 분류 만들기">+ 새 분류</button>
+          <span class="muted small todo-tip">#이름으로 적어도 돼요</span></div>
+      </div>
+      <div class="todo-secs">${sections.join('')}</div>
+      ${done.length ? `<button class="btn sm ghost" data-act="todoShowDone" style="margin-top:4px">${ui.todoShowDone ? '완료한 일 숨기기' : `완료한 일 보기 (최근 7일 ${recentDone.length}개)`}</button>
+        ${ui.todoShowDone ? `<div class="todo-list">${(recentDone.length ? recentDone : done.slice(0, 10)).map(doneRow).join('')}</div>` : ''}` : ''}
+    </div>`;
+}
+/** 할 일을 다른 분류로 옮기기 (끌어다 놓기) — 먼저 화면에 반영하고 저장 */
+async function moveTodo(id, cat) {
+  const x = (S.todos || []).find((y) => y.id === id);
+  if (!x || (x.cat || '') === cat) return;
+  const old = x.cat || '';
+  x.cat = cat; render();
+  try { applyTodos(await api('saveTodo', { id, text: x.text, due: x.due, memo: x.memo, cat })); render(); toast(cat ? `'${cat}'(으)로 옮겼어요.` : "'분류 없음'으로 옮겼어요."); }
+  catch (e) { x.cat = old; render(); handleError(e); }
+}
+/*
+ * 끌어서 옮기기 — 마우스 · 손가락 모두 (pointer 이벤트). 손잡이(⋮⋮)를 잡아야 시작해서 화면 스크롤과 안 부딪힘.
+ * 놓은 곳의 섹션(data-drop)으로 분류를 바꾼다. 직원 노트 섹션은 놓을 수 없음.
+ */
+(function todoDrag() {
+  if (typeof document === 'undefined') return;
+  let drag = null;
+  const secAt = (x, y) => { const el = document.elementFromPoint(x, y); return el && el.closest ? el.closest('.todo-sec[data-drop]') : null; };
+  const clear = () => {
+    if (!drag) return;
+    drag.ghost.remove(); drag.row.classList.remove('dragging');
+    document.querySelectorAll('.todo-sec.drop-on').forEach((s) => s.classList.remove('drop-on'));
+    document.body.classList.remove('todo-dragging');
+    drag = null;
+  };
+  document.addEventListener('pointerdown', (e) => {
+    const g = e.target.closest && e.target.closest('[data-grip]');
+    if (!g || e.button > 0) return;
+    e.preventDefault();
+    const row = g.closest('.todo-row');
+    const r = row.getBoundingClientRect();
+    const ghost = row.cloneNode(true);
+    ghost.className = 'todo-row todo-ghost';
+    ghost.style.cssText = `position:fixed;left:${r.left}px;top:${r.top}px;width:${r.width}px;pointer-events:none;z-index:1000`;
+    document.body.appendChild(ghost);
+    row.classList.add('dragging');
+    document.body.classList.add('todo-dragging');
+    drag = { id: g.dataset.grip, row, ghost, dy: e.clientY - r.top, pid: e.pointerId };
+    try { g.setPointerCapture(e.pointerId); } catch (err) {}
+  });
+  document.addEventListener('pointermove', (e) => {
+    if (!drag || e.pointerId !== drag.pid) return;
+    e.preventDefault();
+    drag.ghost.style.top = (e.clientY - drag.dy) + 'px';
+    const sec = secAt(e.clientX, e.clientY);
+    document.querySelectorAll('.todo-sec.drop-on').forEach((s) => { if (s !== sec) s.classList.remove('drop-on'); });
+    if (sec) sec.classList.add('drop-on');
+    // 화면 끝에 가까우면 천천히 스크롤
+    if (e.clientY < 60) window.scrollBy(0, -12); else if (e.clientY > window.innerHeight - 60) window.scrollBy(0, 12);
+  }, { passive: false });
+  document.addEventListener('pointerup', (e) => {
+    if (!drag || e.pointerId !== drag.pid) return;
+    const sec = secAt(e.clientX, e.clientY), id = drag.id;
+    clear();
+    if (sec) moveTodo(id, sec.dataset.drop);
+  });
+  document.addEventListener('pointercancel', clear);
+})();
+/** 할 일 저장 결과 반영 (서버는 { todos, noteTodos }만 돌려줌) */
+function applyTodos(r) { S.todos = r.todos || []; S.noteTodos = r.noteTodos || []; stateSeq++; }
+async function addTodo() {
+  const inp = document.querySelector('[data-todo-input]');
+  const p = parseTodoTag(inp ? inp.value : '');
+  if (!p.text) { if (inp) inp.focus(); return; }
+  if (p.cat !== null) setTodoCat(p.cat); // #분류로 적으면 그 분류를 기억 (다음 할 일도 같은 분류)
+  inp.disabled = true;
+  try { applyTodos(await api('saveTodo', { text: p.text, due: ui.todoDue || '', cat: ui.todoCat || '' })); ui.todoDue = ''; }
+  catch (e) { inp.disabled = false; return handleError(e); }
+  render();
+  const n = document.querySelector('[data-todo-input]');
+  if (n) n.focus();
+}
+async function toggleTodo(id, done) {
+  const x = (S.todos || []).find((y) => y.id === id);
+  if (x) { x.done = done; x.doneAt = done ? new Date().toISOString() : ''; render(); } // 먼저 화면에 반영
+  try { applyTodos(await api('setTodoDone', id, done)); render(); }
+  catch (e) { if (x) { x.done = !done; render(); } handleError(e); }
+}
+async function toggleNoteTodo(key) {
+  const [noteId, todoId] = key.split('|');
+  const keep = S.noteTodos;
+  S.noteTodos = (S.noteTodos || []).filter((x) => !(x.noteId === noteId && x.todoId === todoId)); render();
+  try {
+    const r = await api('setNoteTodo', noteId, todoId, true);
+    N.d = r; N.loaded = true; S.noteDue = r.due;
+    toast('직원 노트 후속 조치를 완료로 표시했어요.');
+  } catch (e) { S.noteTodos = keep; render(); handleError(e); }
+}
+function openTodoForm(id) {
+  const x = (S.todos || []).find((y) => y.id === id);
+  if (!x) return;
+  const m = openModal(`<header><h3>할 일</h3><button class="btn ghost sm" data-close>닫기</button></header>
+    <div class="content">
+      <div class="field"><label>할 일</label><input name="ttext" maxlength="100" value="${esc(x.text)}"></div>
+      <div class="field"><label>기한 <span class="muted" style="font-weight:400">비우면 기한 없음</span></label><input type="date" name="tdue" value="${esc(x.due)}"></div>
+      <div class="field"><label>분류 <span class="muted" style="font-weight:400">고르거나 새로 적기 · 비우면 없음</span></label><input name="tcat" maxlength="20" list="todo-cat-dl" value="${esc(x.cat || '')}" autocomplete="off">
+        <datalist id="todo-cat-dl">${todoCats().map((c) => `<option value="${esc(c)}"></option>`).join('')}</datalist></div>
+      <div class="field"><label>메모</label><textarea name="tmemo" rows="3" maxlength="500" data-grow>${esc(x.memo)}</textarea></div>
+      ${x.done ? `<p class="muted small" style="margin:0">완료: ${esc(fmtShort(String(x.doneAt).slice(0, 10)))}</p>` : ''}
+    </div>
+    <footer><button class="btn danger" data-del>삭제</button><span class="spacer"></span><button class="btn" data-close>취소</button><button class="btn primary" data-save>저장</button></footer>`);
+  const done = async (p, msg) => {
+    loading(true);
+    try { applyTodos(await p); } catch (e) { loading(false); return handleError(e); }
+    loading(false); closeModal(); render(); toast(msg);
+  };
+  m.querySelector('[data-save]').onclick = () => done(api('saveTodo', { id, text: m.querySelector('[name=ttext]').value, due: m.querySelector('[name=tdue]').value, memo: m.querySelector('[name=tmemo]').value, cat: m.querySelector('[name=tcat]').value }), '저장했어요.');
+  m.querySelector('[data-del]').onclick = () => { if (confirm('이 할 일을 지울까요?')) done(api('deleteTodo', id), '지웠어요.'); };
+}
+
 /* ---------- 내 일정 ---------- */
 function viewMine() {
   const me = S.me.email, today = todayStr(), year = today.slice(0, 4);
@@ -3035,9 +3293,10 @@ function viewMine() {
   const covering = S.leaves.filter((l) => l.substitutes.includes(me) && l.endDate >= today).sort((a, b) => a.startDate.localeCompare(b.startDate));
   const an = annualOf(me, S.me.annual, year);
   const nextYear = String(Number(year) + 1);
+  const todoHtml = todoSection();
   const an2 = annualOf(me, S.me.annual, nextYear); // 내년 부여 일수를 PM이 입력해 둔 사람만 한 줄 더
 
-  return `
+  return `${todoHtml}
     <div class="${an.left !== null && an.left < 0 ? 'warnbox' : 'infobox'}" style="margin:0 0 4px"><b>${year}년 휴가</b> &nbsp;${an.granted === null
       ? `연차 ${an.used}일 사용 <span class="muted small">(예정 포함 · 부여 일수는 PM이 입력하면 남은 휴가가 표시돼요)</span>`
       : `${an.granted}일 <span class="muted small">(${esc(annualBreak(an))})</span> 중 ${an.used}일 사용 · <b>남은 휴가 ${an.left}일</b> <span class="muted small">(연차·반차 사용, 예정 포함 · 참고용, 정확한 일수는 인사 시스템 기준)</span>${grantsHtml(an)}`}</div>
@@ -4565,6 +4824,9 @@ const GUIDE = [
 ];
 const UPDATES = [
   { d: '2026-12-09', items: [
+    { x: "할 일에 분류를 붙일 수 있어요. 한 번 고른 분류는 기억해서 다음 할 일에도 그대로 붙고, '#보고 주간보고'처럼 #으로 적어도 돼요. 분류별 섹션으로 나뉘어 보이고(제목을 누르면 접기), 왼쪽 ⋮⋮를 끌어 다른 분류로 옮길 수 있어요." },
+    { x: "[내 일정] 맨 위에 '할 일'이 생겼어요. 적고 Enter로 추가하고, 기한(오늘 · 내일 · 금요일 · 날짜)을 정할 수 있어요. 체크하면 완료, 누르면 수정 · 삭제. 나만 보여요. 기한이 오늘이거나 지난 할 일은 [내 일정] 메뉴에 숫자로 알려줘요." },
+    { x: '직원 노트의 끝나지 않은 후속 조치도 할 일 목록에 함께 보여요. 체크하면 직원 노트에서도 완료돼요.', r: 'pm' },
     { x: "PM 메뉴를 정리했어요. 팀원 관리 · 공휴일 · 변경 이력은 [관리] 메뉴 하나로 모았어요 (안에서 골라요).", r: 'pm' },
     { x: "휴가 사용 현황은 [전체 일정] 맨 위 [일정 목록 | 휴가 현황]에서 [휴가 현황]을 누르면 바로 보여요. 목록 맨 아래까지 내리지 않아도 돼요.", r: 'usage' },
     { x: '[휴가 현황]에서 [외부직원 자동 채우기]를 바로 열 수 있어요.', r: 'pm' },
@@ -5596,6 +5858,31 @@ document.addEventListener('click', (e) => {
     case 'setTheme': setTheme(v); break;
     case 'annualForm': openAnnualForm(v); break;
     case 'tabsMore': openTabsMore(String(v || '').split(',')); break;
+    case 'todoAdd': addTodo(); break;
+    case 'todoDueChip': { // 같은 칩을 다시 누르면 기한 없음 (다시 그리지 않아 적던 글은 그대로)
+      ui.todoDue = ui.todoDue === v ? '' : v;
+      document.querySelectorAll('[data-act="todoDueChip"]').forEach((b) => b.classList.toggle('on', b.dataset.v === ui.todoDue));
+      const di = document.querySelector('[data-act="todoDueDate"]'); if (di) di.value = '';
+      break;
+    }
+    case 'todoEdit': openTodoForm(v); break;
+    case 'todoCat': { // 분류 칩 — 다시 그리지 않아 적던 글은 그대로
+      setTodoCat(v);
+      document.querySelectorAll('[data-act="todoCat"]').forEach((b) => b.classList.toggle('on', b.dataset.v === ui.todoCat));
+      const n = document.querySelector('[data-todo-input]'); if (n) n.focus();
+      break;
+    }
+    case 'todoCatNew': {
+      const name = (prompt('새 분류 이름 (20자까지)') || '').replace(/^#/, '').trim().slice(0, 20);
+      if (!name) break;
+      const inp = document.querySelector('[data-todo-input]'), keep = inp ? inp.value : '';
+      setTodoCat(name); render();
+      const n = document.querySelector('[data-todo-input]'); if (n) { n.value = keep; n.focus(); }
+      break;
+    }
+    case 'todoFold': toggleTodoFold(v); break;
+    case 'todoNote': N.person = v; goTab('notes'); break;
+    case 'todoShowDone': ui.todoShowDone = !ui.todoShowDone; render(); break;
     case 'manageSub':
       ui.manageSub = v;
       if (v === 'history') { HX.loaded = false; HX.error = ''; HX.limit = 200; }
@@ -5656,6 +5943,13 @@ document.addEventListener('change', (e) => {
     case 'noteSort': N.sort = t.value; render(); break;
     case 'noteVendor': N.vendorF = t.value; render(); break;
     case 'noteRenew': N.renewF = t.value; render(); break;
+    case 'todoDone': toggleTodo(t.dataset.v, t.checked); break;
+    case 'noteTodoDone': if (t.checked) toggleNoteTodo(t.dataset.v); break;
+    case 'todoDueDate': { // 날짜를 고르면 칩 선택은 풀고 그 날짜로 (다시 그리지 않아 적던 글은 그대로)
+      ui.todoDue = t.value;
+      document.querySelectorAll('[data-act="todoDueChip"]').forEach((b) => b.classList.remove('on'));
+      break;
+    }
     case 'usageYear': ui.usageYear = t.value; render(); break;
     case 'dsToggle': {
       const u = S.users.find((x) => x.email === t.dataset.v);
@@ -5724,6 +6018,7 @@ function openShortcuts() {
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') return dismissModal();
   if (screen !== 'app' || e.isComposing) return;
+  if (e.key === 'Enter' && e.target && e.target.matches && e.target.matches('[data-todo-input]')) { e.preventDefault(); addTodo(); return; }
   const mod = (e.ctrlKey || e.metaKey) && !e.altKey;
   if (mod && e.code === 'KeyS') { // 열린 창의 저장 · 등록 버튼 (브라우저 '페이지 저장' 대신)
     if (!$modal) return;
