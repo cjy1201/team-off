@@ -3559,8 +3559,22 @@ function openAnnualForm(year, draft) {
   m.querySelector('.modal').classList.add('wide');
 }
 
+/** 자동 채우기 확인창: 고른 사람의 부여 일수가 얼마에서 얼마로 바뀌는지 */
+function annualFillDiff(year, plan) {
+  const auto = (g) => g.kind === '특별휴가' && (g.note === '생일' || /^근속 \d+년$/.test(g.note || '')); // 다시 채울 때 바뀌는 줄 (서버 isAutoGrant_와 같게)
+  const rows = plan.map((p) => {
+    const cur = annualOf(p.u.email, p.u.annual, String(year));
+    const after = p.total + (p.carryOn ? p.carry : 0) + cur.kinds.내역.filter((g) => !auto(g)).reduce((n, g) => n + g.days, 0);
+    return { name: p.u.name, before: cur.granted, after };
+  });
+  const has = rows.filter((r) => r.before !== null).length, now = Number(todayStr().slice(0, 4));
+  return `<div class="warnbox" style="margin:0 0 10px"><b>${year}년은 ${Number(year) === now ? '올해' : '지난해'}예요.</b> ${has ? `${has}명은 이미 입력된 휴가가 있어요. 적용하면 아래처럼 바뀌어요.` : '적용하면 아래처럼 바뀌어요.'}</div>
+    <div class="card table-wrap" style="max-height:40vh;overflow:auto"><table><thead><tr><th>이름</th><th class="num">지금</th><th class="num">적용 후</th></tr></thead>
+    <tbody>${rows.map((r) => `<tr><td>${esc(r.name)}</td><td class="num">${r.before === null ? '<span class="muted">없음</span>' : r.before + '일'}</td><td class="num">${r.before === r.after ? `<span class="muted">${r.after}일</span>` : `<b>${r.after}일</b>`}</td></tr>`).join('')}</tbody></table></div>
+    <p class="muted small" style="margin:8px 0 0">내년 휴가를 채우려던 거라면 [취소]를 누르고 연도를 ${now + 1}년으로 바꿔 주세요.</p>`;
+}
 /** 외부직원 휴가 자동 채우기 — 규칙대로 계산한 표를 보여 주고, 고른 사람만 적용 */
-async function openAnnualFill(year, fromPage) {
+async function openAnnualFill(year, fromPage, picked) { // picked: 확인창에서 취소하고 돌아올 때 고른 상태 { 이메일: { on, carry } }
   let profiles = N.d && N.d.profiles;
   if (!profiles) {
     loading(true);
@@ -3569,6 +3583,7 @@ async function openAnnualFill(year, fromPage) {
     loading(false);
   }
   const plan = annualFillPlan(year, profiles);
+  if (picked) plan.forEach((p) => { const k = picked[p.u.email]; if (k) Object.assign(p, { on: k.on, carryOn: k.carry }); });
   const back = fromPage ? () => closeModal() : () => openAnnualForm(year); // 휴가 현황 화면에서 바로 열었으면 닫기만
   const num = (n) => (n ? n : '<span class="muted">0</span>');
   const m = openModal(`<header><h3>${year}년 외부직원 휴가 자동 채우기</h3><button class="btn ghost sm" data-back>${fromPage ? '닫기' : '← 표로'}</button></header>
@@ -3606,9 +3621,13 @@ async function openAnnualFill(year, fromPage) {
   });
   syncCarry();
   count();
-  m.querySelector('[data-save]').onclick = () => {
+  m.querySelector('[data-save]').onclick = async () => {
     const rows = boxes.filter((b) => b.checked).map((b) => { const p = plan[+b.dataset.i]; return { email: p.u.email, 일반휴가: p.base, 이월: p.carryOn, grants: p.grants }; });
     if (!rows.length) return;
+    if (Number(year) <= Number(todayStr().slice(0, 4))) { // 올해 · 지난해는 쓰고 있는 휴가가 바뀌므로 한 번 더 확인
+      const state = Object.fromEntries(plan.map((p, i) => [p.u.email, { on: boxes[i].checked, carry: p.carryOn }]));
+      if (!(await confirmBox(`${year}년 휴가를 채울까요?`, annualFillDiff(year, plan.filter((p, i) => boxes[i].checked)), `${year}년에 적용`, true))) return openAnnualFill(year, fromPage, state);
+    }
     run(api('fillAnnual', year, rows), `${year}년 외부직원 ${rows.length}명 휴가를 채웠습니다.`, back);
   };
 }
@@ -4923,6 +4942,9 @@ const GUIDE = [
   ] },
 ];
 const UPDATES = [
+  { d: '2026-12-15', items: [
+    { x: '[외부직원 자동 채우기]로 올해나 지난해를 채울 때는 누구의 휴가가 며칠에서 며칠로 바뀌는지 보여주고 한 번 더 물어봐요.', r: 'pm' },
+  ] },
   { d: '2026-12-14', items: [
     { x: "2027년 1월부터 조기퇴근권을 한 달에 2번까지 기록할 수 있어요 (2026년은 그대로 1번). 2027년 화면에서 점이 반만 차 있으면 1번, 다 차 있으면 2번 쓴 달이에요.", r: 'lead' },
     { x: "할 일의 기한 날짜 칸을 [날짜 선택] 버튼으로 바꿨어요. 누르면 달력이 열리고, 고른 날짜가 버튼에 보여요." },
