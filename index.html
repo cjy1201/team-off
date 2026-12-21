@@ -536,6 +536,76 @@
     input:not([type=checkbox]):not([type=radio]), select, textarea { font-size: 16px !important; } /* 아이폰은 16px보다 작은 입력칸을 누르면 화면을 확대함 */
     input[type=checkbox], input[type=radio], .field input[type=checkbox], .field input[type=radio], .todo-edit input[type=checkbox], .todo-row input[type=checkbox] { width: 20px; height: 20px; }
   }
+  .pj .title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+  .pj-st.todo { background: var(--surface-2); color: var(--muted); }
+  .pj-st.doing { background: var(--primary-weak); color: var(--primary); }
+  .pj-st.warn { background: var(--warn-weak); color: var(--warn); }
+  .pj-st.late { background: var(--danger-weak); color: var(--danger); }
+  .pj-st.done { background: var(--ok-weak, #e7f6ec); color: var(--ok, #15803d); }
+  .pj-st.hold { background: var(--surface-2); color: var(--muted); }
+  .pj-steps { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 8px; }
+  .pj-step { font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); white-space: nowrap; }
+  .pj-step.done { background: var(--ok-weak, #e7f6ec); border-color: transparent; color: var(--ok, #15803d); }
+  .pj-step.now { border-color: var(--primary); color: var(--primary); font-weight: 600; }
+  .pj-step.late { border-color: var(--danger); color: var(--danger); font-weight: 600; }
+  .pj-arrow { width: 8px; height: 1px; background: var(--border); display: inline-block; }
+  .pj-late { color: var(--danger); font-weight: 600; }
+  .pj-soon { color: var(--warn); font-weight: 600; }
+  .pj-prog { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+  .pj-prog .pbar { flex: 1; height: 8px; }
+  .pj-pct { font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .pbar { position: relative; display: inline-block; height: 6px; border-radius: 3px; background: var(--surface-2); overflow: visible; vertical-align: middle; }
+  .pbar i { display: block; height: 100%; border-radius: 3px; background: var(--primary); max-width: 100%; }
+  .pbar.done i { background: var(--ok, #15803d); }
+  .pbar.late i { background: var(--danger); }
+  .pbar.warn i { background: var(--warn); }
+  .pbar b { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--text); opacity: .55; border-radius: 1px; }
+  .wbs { padding: 0; overflow: hidden; }
+  .wbs-row { display: grid; grid-template-columns: 52px minmax(0, 1fr) 120px 150px 130px; gap: 8px; align-items: center; padding: 9px 12px; border-top: 1px solid var(--border); font-size: 13.5px; }
+  .wbs-head { border-top: 0; background: var(--surface-2); color: var(--muted); font-size: 12px; font-weight: 600; padding: 7px 12px; }
+  .wbs-ph { background: var(--surface-2); font-weight: 700; cursor: pointer; }
+  .wbs-task { cursor: pointer; }
+  .wbs-task:hover, .wbs-ph:hover { background: var(--primary-weak); }
+  .wbs-task.done .wbs-name { color: var(--muted); }
+  .wbs-no { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12.5px; }
+  .wbs-task .wbs-name { padding-left: 14px; }
+  .wbs-caret { display: inline-block; width: 12px; color: var(--muted); }
+  .wbs-note { display: block; color: var(--muted); font-size: 12px; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .wbs-who { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .wbs-date { font-size: 12.5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .wbs-done { display: block; color: var(--muted); font-size: 11.5px; }
+  .wbs-pct { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  .wbs-pct .pbar { flex: 1; }
+  .wbs-pct > b { width: 34px; text-align: right; font-weight: 600; }
+  @media (max-width: 700px) {
+    .wbs-row { grid-template-columns: 34px minmax(0, 1fr) auto; grid-template-areas: "no name pct" "no who date"; row-gap: 2px; padding: 9px 10px; }
+    .wbs-pct { width: 108px; justify-self: end; }
+    .wbs-done { display: none; }
+    .wbs-date { font-size: 12px; }
+    .wbs-no { grid-area: no; align-self: start; } .wbs-name { grid-area: name; } .wbs-pct { grid-area: pct; }
+    .wbs-who { grid-area: who; color: var(--muted); } .wbs-date { grid-area: date; text-align: right; }
+    .wbs-head { display: none; }
+    .wbs-task .wbs-name { padding-left: 0; }
+    .wbs-ph .wbs-who:empty { display: none; }
+  }
+  .pj-mine { padding: 4px 12px; margin-bottom: 8px; }
+  .pj-mrow { display: grid; grid-template-columns: minmax(0, 1fr) auto 110px; gap: 4px 10px; align-items: center; padding: 9px 0; border-top: 1px solid var(--border); cursor: pointer; }
+  .pj-mrow:first-child { border-top: 0; }
+  .pj-mtext { min-width: 0; }
+  .pj-mpct { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  .pj-mpct .pbar { flex: 1; } .pj-mpct > b { width: 34px; text-align: right; }
+  @media (max-width: 520px) { .pj-mrow { grid-template-columns: minmax(0, 1fr) 100px; } .pj-mrow > .small { grid-column: 1; grid-row: 2; } .pj-mpct { grid-column: 2; grid-row: 1 / 3; } }
+  .pj-pfield { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .pj-pnum { display: inline-flex; align-items: center; gap: 4px; }
+  .pj-pnum input { width: 72px; }
+  .pj-info { display: grid; gap: 4px; margin-bottom: 10px; font-size: 14px; }
+  .pj-info .muted { display: inline-block; width: 40px; }
+  .pj-vn { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; background: var(--surface-2); color: var(--muted); font-size: 11px; font-weight: 700; flex: none; }
+  .pj-erow { padding: 6px 0; border-top: 1px solid var(--border); }
+  .pj-erow:first-child { border-top: 0; }
+  .pj-ehead { display: flex; align-items: center; gap: 6px; }
+  .pj-ehead [data-sname] { flex: 1; min-width: 0; }
+  .pj-addsteps { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 </style>
 </head>
 <body>
@@ -1379,6 +1449,137 @@ const Mock = (() => {
     _earlyCan(u, email) { if (u.role === 'pm') return true; const x = db.users.find((y) => y.email === email); return !!x && x.role !== 'pm' && x.part === u.part; },
     _early(u) { return { items: (db.early || []).filter((x) => this._earlyCan(u, x.email)).map((x) => ({ ...x, name: nameOf(x.email), by: nameOf(x.createdBy) })).sort((a, b) => (a.date < b.date ? 1 : -1)) }; },
     getEarly(token) { return this._early(this._earlyAuth(token)); },
+    // 과제 WBS (서버 Code.gs getProjects · saveProject · saveWbsTask · setWbsProgress와 같은 규칙)
+    _pjSeed() {
+      if (db.projects) return;
+      const d = (n) => ymd(addDays(parse(todayStr()), n));
+      const T = (id, name, who, s, e, progress, note) => ({ id, name, who, start: s === null ? '' : d(s), end: e === null ? '' : d(e), progress, done: progress >= 100 ? d(Math.min(e, 0)) : '', note: note || '' });
+      db.projects = [
+        { id: 'PJ1', title: '키워요 캔디주기 개선', requester: '디지털서비스개발부', openDate: d(12), hold: false, public: true, publicNote: '현업 검수 후 오픈', memo: '', createdBy: 'lead@example.com', updatedAt: new Date().toISOString(),
+          phases: [
+            { id: 'a1', name: '기획', tasks: [T('t1', '요구사항 정의서 작성', ['yoon@example.com'], -20, -15, 100, '정의서 v1.0'), T('t2', '화면 설계서 작성', ['yoon@example.com'], -16, -10, 100)] },
+            { id: 'a2', name: '디자인', tasks: [T('t3', 'GUI 시안', ['han@example.com'], -12, -5, 100), T('t4', '디자인 검수 반영', ['han@example.com'], -4, -2, 100)] },
+            { id: 'a3', name: '개발', tasks: [T('t5', 'API 연동', ['park@example.com'], -3, 4, 60, '캔디 지급 API 연동 중'), T('t6', '화면 개발', ['lee@example.com'], -1, 5, 20)] },
+            { id: 'a4', name: '테스트', tasks: [T('t7', '통합 테스트', ['choi@example.com', 'jung@example.com'], 6, 9, 0)] },
+            { id: 'a5', name: '이행', tasks: [T('t8', '운영 반영', ['lee@example.com'], 11, 12, 0)] },
+          ] },
+        { id: 'PJ2', title: '신규가입 이벤트 문구 수정', requester: '신한카드', openDate: d(3), hold: false, public: true, publicNote: '', memo: '개발 없이 기획 · 퍼블만', createdBy: 'lead@example.com', updatedAt: new Date().toISOString(),
+          phases: [
+            { id: 'b1', name: '기획', tasks: [T('u1', '문구 확정', ['yoon@example.com'], -4, -1, 50, '현업 문구 확인 대기')] },
+            { id: 'b2', name: '퍼블리싱', tasks: [T('u2', '이벤트 페이지 수정', ['park@example.com'], 0, 2, 0)] },
+            { id: 'b3', name: '이행', tasks: [T('u3', '운영 반영', ['lee@example.com'], 3, 3, 0)] },
+          ] },
+      ];
+    },
+    _pjSum(tasks, today) {
+      const dc = (a, b) => Math.round((parse(b) - parse(a)) / 864e5) + 1;
+      let w = 0, act = 0, pw = 0, plan = 0, start = '', end = '', late = 0, done = 0;
+      tasks.forEach((t) => {
+        const wt = t.start && t.end ? Math.max(1, dc(t.start, t.end)) : 1;
+        w += wt; act += wt * t.progress;
+        if (t.planned !== null) { pw += wt; plan += wt * t.planned; }
+        if (t.start && (!start || t.start < start)) start = t.start;
+        if (t.end && (!end || t.end > end)) end = t.end;
+        if (t.progress >= 100) done++; else if (t.end && t.end < today) late++;
+      });
+      return { start, end, progress: w ? Math.round(act / w) : 0, planned: pw ? Math.round(plan / pw) : null, late, total: tasks.length, done };
+    },
+    _pjView(p, today) {
+      const dc = (a, b) => Math.round((parse(b) - parse(a)) / 864e5) + 1;
+      const all = [];
+      const phases = p.phases.map((ph) => {
+        const tasks = ph.tasks.map((t) => {
+          const x = { ...t, who: t.who.slice() };
+          x.planned = !t.start || !t.end ? null : today < t.start ? 0 : today >= t.end ? 100 : Math.round((dc(t.start, today) / dc(t.start, t.end)) * 100);
+          x.late = t.progress < 100 && !!t.end && t.end < today;
+          all.push(x); return x;
+        });
+        return Object.assign({ id: ph.id, name: ph.name, tasks }, this._pjSum(tasks, today));
+      });
+      const s = this._pjSum(all, today);
+      const status = p.hold ? '보류' : s.total && s.done === s.total ? '완료' : s.late || (p.openDate && p.openDate < today) ? '지연'
+        : s.planned !== null && s.planned - s.progress >= 20 ? '주의' : s.progress > 0 ? '진행 중' : '예정';
+      return { id: p.id, title: p.title, requester: p.requester, openDate: p.openDate, hold: p.hold, public: p.public, publicNote: p.publicNote, memo: p.memo, createdBy: p.createdBy, updatedAt: p.updatedAt,
+        phases, start: s.start, end: s.end, progress: s.progress, planned: s.planned, taskCount: s.total, doneCount: s.done, lateCount: s.late, status };
+    },
+    _pj(u) {
+      this._pjSeed(); const today = todayStr();
+      const out = { canManage: u.role === 'pm' || u.role === 'pl', projects: db.projects.map((p) => this._pjView(p, today)) };
+      if (u.role === 'pm') out.boardKey = db.boardKey || '';
+      return out;
+    },
+    _pjMgr(token) { const u = auth(token); this._pjSeed(); need(u.role === 'pm' || u.role === 'pl', '과제는 PM · PL만 등록 · 수정할 수 있습니다.'); return u; },
+    _pjGet(id) { const p = db.projects.find((x) => x.id === id); need(p, '과제를 찾을 수 없습니다. 새로고침 후 다시 시도하세요.'); return p; },
+    _pjTask(p, tid) {
+      for (let i = 0; i < p.phases.length; i++) { const k = p.phases[i].tasks.findIndex((t) => t.id === tid); if (k >= 0) return { ph: p.phases[i], pi: i, k, t: p.phases[i].tasks[k] }; }
+      need(false, '작업을 찾을 수 없습니다. 새로고침 후 다시 시도하세요.');
+    },
+    _pjAfter(u, p, hit, before) {
+      const t = hit.t; t.done = t.progress >= 100 ? t.done || todayStr() : '';
+      if (t.progress >= 100 && before < 100 && hit.ph.tasks.every((x) => x.progress >= 100)) {
+        const next = p.phases.slice(hit.pi + 1).find((ph) => ph.tasks.some((x) => x.progress < 100));
+        if (next) push(u, [...new Set(next.tasks.filter((x) => x.progress < 100).flatMap((x) => x.who))], `${p.title}: ${hit.ph.name} 단계 완료 → ${next.name} 차례예요`, 'tab:projects');
+      }
+    },
+    getProjects(token) { return this._pj(auth(token)); },
+    saveProject(token, i) {
+      const u = this._pjMgr(token);
+      const ex = i.id ? db.projects.find((x) => x.id === i.id) : null;
+      need(!i.id || ex, '과제를 찾을 수 없습니다. 새로고침 후 다시 시도하세요.');
+      const title = String(i.title || '').trim().slice(0, 60); need(title, '과제 이름을 적어 주세요.');
+      need(Array.isArray(i.phases) && i.phases.length, '단계를 1개 이상 넣으세요.'); need(i.phases.length <= 12, '단계는 12개까지 넣을 수 있습니다.');
+      const old = ex ? ex.phases : [];
+      const phases = i.phases.map((x, k) => {
+        const name = String(x.name || '').trim().slice(0, 20); need(name, `${k + 1}번째 단계 이름을 적어 주세요.`);
+        const prev = old.find((y) => y.id === x.id);
+        return { id: prev ? prev.id : 'ph' + Date.now() + k, name, tasks: prev ? prev.tasks : [] };
+      });
+      const row = { id: ex ? ex.id : 'PJ' + Date.now(), title, requester: String(i.requester || '').trim().slice(0, 40), openDate: i.openDate || '', phases, hold: !!i.hold, public: !!i.public,
+        publicNote: String(i.publicNote || '').trim().slice(0, 100), memo: String(i.memo || '').trim().slice(0, 1000), createdBy: ex ? ex.createdBy : u.email, updatedAt: new Date().toISOString() };
+      db.projects = ex ? db.projects.map((x) => (x === ex ? row : x)) : db.projects.concat([row]);
+      log(u, 'project', ex ? '수정' : '등록', '', `${title} · ${phases.map((x) => x.name).join(' → ')}`);
+      persist(); return Object.assign(this._pj(u), { savedId: row.id });
+    },
+    deleteProject(token, id) {
+      const u = this._pjMgr(token); const ex = db.projects.find((x) => x.id === id); need(ex, '이미 삭제된 과제입니다.');
+      db.projects = db.projects.filter((x) => x !== ex); log(u, 'project', '삭제', '', ex.title); persist(); return this._pj(u);
+    },
+    saveWbsTask(token, pid, i) {
+      const u = this._pjMgr(token); const p = this._pjGet(pid);
+      const ph = p.phases.find((x) => x.id === i.phaseId); need(ph, '단계를 찾을 수 없습니다. 새로고침 후 다시 시도하세요.');
+      const name = String(i.name || '').trim().slice(0, 60); need(name, '작업 이름을 적어 주세요.');
+      need(!(i.start && i.end && i.end < i.start), '종료일이 시작일보다 빠릅니다.');
+      const progress = Math.round(Number(i.progress) || 0); need(progress >= 0 && progress <= 100, '진척률은 0~100 사이로 넣어 주세요.');
+      const who = (i.who || []).filter((e) => db.users.some((y) => y.email === e));
+      let t, beforeWho = [], before = 0;
+      if (i.id) {
+        const hit = this._pjTask(p, i.id); t = hit.t; beforeWho = t.who; before = t.progress;
+        if (hit.ph !== ph) { hit.ph.tasks.splice(hit.k, 1); ph.tasks.push(t); }
+      } else { t = { id: 'w' + Date.now(), done: '' }; ph.tasks.push(t); }
+      Object.assign(t, { name, who, start: i.start || '', end: i.end || '', progress, note: String(i.note || '').trim().slice(0, 200) });
+      const k = ph.tasks.indexOf(t), to = k + (i.move === -1 ? -1 : i.move === 1 ? 1 : 0);
+      if (to !== k && to >= 0 && to < ph.tasks.length) { ph.tasks.splice(k, 1); ph.tasks.splice(to, 0, t); }
+      this._pjAfter(u, p, { t, ph, pi: p.phases.indexOf(ph) }, before);
+      const added = who.filter((e) => !beforeWho.includes(e));
+      if (added.length && progress < 100) push(u, added, `작업 배정: ${p.title} · ${ph.name} · ${name}`, 'tab:projects');
+      if (!i.id || i.move === undefined) log(u, 'project', i.id ? '작업 수정' : '작업 추가', '', `${p.title} · ${ph.name} · ${name}`);
+      persist(); return this._pj(u);
+    },
+    deleteWbsTask(token, pid, tid) {
+      const u = this._pjMgr(token); const p = this._pjGet(pid); const hit = this._pjTask(p, tid);
+      hit.ph.tasks.splice(hit.k, 1); log(u, 'project', '작업 삭제', '', `${p.title} · ${hit.t.name}`); persist(); return this._pj(u);
+    },
+    setWbsProgress(token, pid, tid, progress, note) {
+      const u = auth(token); this._pjSeed(); const p = this._pjGet(pid); const hit = this._pjTask(p, tid);
+      need(u.role === 'pm' || u.role === 'pl' || hit.t.who.includes(u.email), '이 작업의 담당자와 PM · PL만 진척률을 바꿀 수 있습니다.');
+      const n = Math.round(Number(progress)); need(isFinite(n) && n >= 0 && n <= 100, '진척률은 0~100 사이로 넣어 주세요.');
+      const before = hit.t.progress; hit.t.progress = n;
+      if (note !== undefined && note !== null) hit.t.note = String(note).trim().slice(0, 200);
+      this._pjAfter(u, p, hit, before);
+      if (n !== before) log(u, 'project', n >= 100 ? '작업 완료' : '진척 변경', '', `${p.title} · ${hit.t.name} · ${before}% → ${n}%`);
+      persist(); return this._pj(u);
+    },
+    setBoardLink(token, on) { const u = admin(token); db.boardKey = on ? 'preview' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12) : ''; persist(); return this._pj(u); },
     // 개인 할 일 (서버 Code.gs saveTodo · setTodoDone · deleteTodo와 같은 규칙 — 본인 것만)
     _noteTodos() {
       const out = [];
@@ -1927,7 +2128,7 @@ function render() {
       </div>
       <nav class="tabs">${tabs.map(([k, v]) => `<button class="${ui.tab === k ? 'on' : ''}" data-act="tab" data-v="${k}">${v}${tabBadge(k)}</button>`).join('')}</nav>
     </div></header>
-    <main>${({ cal: viewCalendar, events: viewEvents, work: viewWork, mine: viewMine, requests: viewRequests, all: viewAll, members: viewMembers, notes: viewNotes, early: viewEarly, holidays: viewHolidays, history: viewHistory, manage: viewManage })[ui.tab]()}</main>
+    <main>${({ cal: viewCalendar, events: viewEvents, work: viewWork, mine: viewMine, requests: viewRequests, all: viewAll, members: viewMembers, notes: viewNotes, early: viewEarly, projects: viewProjects, holidays: viewHolidays, history: viewHistory, manage: viewManage })[ui.tab]()}</main>
     ${NAV_BOTTOM ? bottomNav(tabs) : ''}`;
   if (document.body && document.body.classList) document.body.classList.toggle('navb', NAV_BOTTOM);
   fitTabs();
@@ -2009,6 +2210,7 @@ const BN_ICON = {
   requests: '<path d="M3 13.5h5l1.5 3h5l1.5-3h5"/><path d="M5.5 5h13l2.5 8.5V19a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5.5z"/>',
   notes: '<path d="M6 3.5h9l3.5 3.5v13.5H6z"/><path d="M14.5 3.5V7.5H18.5M9 12h6.5M9 15.5h6.5"/>',
   early: '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.5 1.5M9.5 2.5h5M19 5l1.5 1.5"/>',
+  projects: '<path d="M9 5h11M9 12h11M9 19h11"/><path d="M3.5 5l1.5 1.5L7.5 4M3.5 12l1.5 1.5 2.5-2.5"/><circle cx="5" cy="19" r="1.3"/>',
   more: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
 };
 /** 메뉴 옆 숫자 배지 — 요청함: 응답할 요청 수 */
@@ -2017,7 +2219,7 @@ const tabBadge = (k) => (k === 'requests' && S && S.reqPending ? `<span class="t
 const todoDueCount = () => { const t = todayStr(); return (S.todos || []).filter((x) => !x.done && x.due && x.due <= t).length + (S.noteTodos || []).filter((x) => x.due && x.due <= t).length; };
 /** 보이는 탭 (권한별) — 내 메뉴 순서(S.me.navOrder)대로, 순서에 없는 탭은 기본 순서로 뒤에 */
 function myTabs(defaultOrder) {
-  const tabs = [['cal', '캘린더'], ['events', '중요 일정'], ['work', '업무 일정'], ['mine', '내 일정'], ['requests', '요청함']];
+  const tabs = [['cal', '캘린더'], ['events', '중요 일정'], ['work', '업무 일정'], ['mine', '내 일정'], ['requests', '요청함'], ['projects', '과제']];
   if (isAdmin()) tabs.push(['all', '전체 일정'], ['notes', '직원 노트'], ['early', '조기퇴근권'], ['manage', '관리']);
   else if (canSeeAll()) tabs.push(['all', '전체 일정']);
   else if (S.me.part) tabs.push(['all', `${S.me.part} 파트 일정`]);
@@ -2044,7 +2246,7 @@ function viewManage() {
   return `<div class="seg manage-seg" style="margin-bottom:12px">${MANAGE_SUBS.map(([k, t]) => `<button class="${sub === k ? 'on' : ''}" data-act="manageSub" data-v="${k}">${t}</button>`).join('')}</div>${body}`;
 }
 function bottomNav(tabs) {
-  const label = { cal: '캘린더', events: '중요', work: '업무', mine: '내 일정', requests: '요청함', more: '더보기', all: canSeeAll() ? '전체' : '파트', members: '팀원', notes: '노트', early: '조기퇴근', holidays: '공휴일', history: '이력', manage: '관리' };
+  const label = { cal: '캘린더', events: '중요', work: '업무', mine: '내 일정', requests: '요청함', projects: '과제', more: '더보기', all: canSeeAll() ? '전체' : '파트', members: '팀원', notes: '노트', early: '조기퇴근', holidays: '공휴일', history: '이력', manage: '관리' };
   const main = (tabs.length <= NAV_MAIN + 1 ? tabs : tabs.slice(0, NAV_MAIN)).map(([k]) => k);
   const extra = tabs.filter(([k]) => !main.includes(k));
   const items = main.map((k) => [k, label[k], 'tab']);
@@ -3379,7 +3581,7 @@ function viewMine() {
   const todoHtml = todoSection();
   const an2 = annualOf(me, S.me.annual, nextYear); // 내년 부여 일수를 PM이 입력해 둔 사람만 한 줄 더
 
-  return `${todoHtml}
+  return `${myStepsSection()}${todoHtml}
     <div class="${an.left !== null && an.left < 0 ? 'warnbox' : 'infobox'}" style="margin:0 0 4px"><b>${year}년 휴가</b> &nbsp;${an.granted === null
       ? `연차 ${an.used}일 사용 <span class="muted small">(예정 포함 · 부여 일수는 PM이 입력하면 남은 휴가가 표시돼요)</span>`
       : `${an.granted}일 <span class="muted small">(${esc(annualBreak(an))})</span> 중 ${an.used}일 사용 · <b>남은 휴가 ${an.left}일</b> <span class="muted small">(연차·반차 사용, 예정 포함 · 참고용, 정확한 일수는 인사 시스템 기준)</span>${grantsHtml(an)}`}</div>
@@ -4604,8 +4806,280 @@ function openEarlyForm(id, preset) {
   };
 }
 
+/* ---------- 과제 WBS (과제 → 단계 → 작업 · 진척률 · 현업 공개 링크) — 서버 Code.gs getProjects · saveProject · saveWbsTask · setWbsProgress ---------- */
+const STEP_DEFAULTS = ['기획', '디자인', '퍼블리싱', '개발', '테스트', '이행']; // 새 과제의 기본 단계 (과제마다 빼거나 더할 수 있음)
+const P = { loaded: false, loading: false, error: '', list: [], canManage: false, boardKey: '', filter: 'open', mineOnly: false, open: '', fold: {} };
+const PJ_STATUS_CLS = { '예정': 'todo', '진행 중': 'doing', '주의': 'warn', '지연': 'late', '완료': 'done', '보류': 'hold' };
+function setProjects(r) { P.list = r.projects || []; P.canManage = !!r.canManage; P.boardKey = r.boardKey || ''; P.loaded = true; P.error = ''; }
+function loadProjects(force) {
+  if (P.loading || (P.loaded && !force)) return;
+  P.loading = true;
+  api('getProjects')
+    .then(setProjects)
+    .catch((e) => { const m = (e && e.message) || String(e); if (m.indexOf('AUTH:') >= 0) return handleError(e); P.error = m; })
+    .finally(() => { P.loading = false; if (screen === 'app' && (ui.tab === 'projects' || ui.tab === 'mine')) render(); });
+}
+async function runProjects(promise, okMsg, after) {
+  loading(true);
+  try { const r = await promise; setProjects(r); closeModal(); render(); if (okMsg) toast(okMsg); if (after) after(r); }
+  catch (e) { handleError(e); }
+  finally { loading(false); }
+}
+const pjFind = (id) => P.list.find((x) => x.id === id);
+const pjTasks = (p) => p.phases.reduce((a, ph) => a.concat(ph.tasks.map((t) => ({ t, ph }))), []);
+const pjMine = (p) => pjTasks(p).some(({ t }) => t.who.includes(S.me.email));
+const pjCanEdit = (t) => P.canManage || t.who.includes(S.me.email);
+const pjDday = (ds) => { const n = Math.round((parse(ds) - parse(todayStr())) / 864e5); return n === 0 ? 'D-day' : n > 0 ? `D-${n}` : `D+${-n}`; };
+const pjNames = (list) => (list.length ? list.map((e) => esc(nameOf(e))).join(', ') : '<span class="muted">미정</span>');
+const pjRange = (a, b) => (a || b ? `${a ? esc(fmtShort(a)) : '?'} ~ ${b ? esc(fmtShort(b)) : '?'}` : '<span class="muted">기간 미정</span>');
+/** 진척 막대: 실적(색) + 계획 위치(세로선) */
+function pjBar(pct, planned, cls) {
+  return `<span class="pbar ${cls || ''}" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="진척률 ${pct}%${planned === null || planned === undefined ? '' : ', 계획 ' + planned + '%'}"><i style="width:${pct}%"></i>${planned === null || planned === undefined ? '' : `<b style="left:${planned}%" title="계획 ${planned}%"></b>`}</span>`;
+}
+function pjPhaseCls(ph) { return ph.total && ph.done === ph.total ? 'done' : ph.late ? 'late' : ph.progress > 0 ? 'now' : ''; }
+
+function viewProjects() {
+  if (!P.loaded) {
+    if (!P.error) loadProjects();
+    return P.error ? `<div class="card empty">과제를 불러오지 못했습니다. ${esc(P.error)}<br><button class="btn sm" data-act="pjReload" style="margin-top:8px">다시 시도</button></div>`
+      : '<div class="card empty">과제를 불러오는 중…</div>';
+  }
+  if (P.open) { const p = pjFind(P.open); if (p) return viewWbs(p); P.open = ''; }
+  const rank = { '지연': 0, '주의': 1, '진행 중': 2, '예정': 3, '보류': 4, '완료': 5 };
+  let list = P.list.slice();
+  if (P.mineOnly) list = list.filter(pjMine);
+  const n = { open: list.filter((p) => p.status !== '완료').length, done: list.filter((p) => p.status === '완료').length };
+  if (P.filter === 'open') list = list.filter((p) => p.status !== '완료');
+  else if (P.filter === 'done') list = list.filter((p) => p.status === '완료');
+  list.sort((a, b) => rank[a.status] - rank[b.status] || (a.openDate || a.end || '9999').localeCompare(b.openDate || b.end || '9999') || a.title.localeCompare(b.title, 'ko'));
+  const card = (p) => `<div class="card item pj" data-act="pjOpen" data-v="${esc(p.id)}" tabindex="0" role="button">
+      <div class="body">
+        <div class="title">${esc(p.title)} <span class="badge pj-st ${PJ_STATUS_CLS[p.status]}">${esc(p.status)}</span>${p.public ? ' <span class="badge" title="현업 공유 링크에 보여요">현업 공개</span>' : ''}</div>
+        <div class="meta">${p.requester ? esc(p.requester) + ' · ' : ''}${p.openDate ? `오픈 ${esc(fmtShort(p.openDate))}${p.status !== '완료' ? ' · ' + pjDday(p.openDate) : ''}` : '오픈일 미정'} · 작업 ${p.taskCount}개${p.lateCount ? ` · <span class="pj-late">지연 ${p.lateCount}</span>` : ''}</div>
+        <div class="pj-prog">${pjBar(p.progress, p.planned, PJ_STATUS_CLS[p.status])}<span class="pj-pct"><b>${p.progress}%</b>${p.planned === null ? '' : ` <span class="muted">/ 계획 ${p.planned}%</span>`}</span></div>
+        <div class="pj-steps">${p.phases.map((ph) => `<span class="pj-step ${pjPhaseCls(ph)}">${pjPhaseCls(ph) === 'done' ? '✓ ' : ''}${esc(ph.name)}${ph.total && ph.done !== ph.total ? ' ' + ph.progress + '%' : ''}</span>`).join('<i class="pj-arrow"></i>')}</div>
+      </div></div>`;
+  return `<div class="section-title" style="margin-top:4px"><span>과제 WBS <span class="muted small">작업 담당자가 진척률을 입력해요</span></span>
+      <span style="display:flex;gap:6px">${isAdmin() ? `<button class="btn" data-act="pjBoard">현업 공유${P.boardKey ? ' <span class="badge" style="background:var(--primary-weak);color:var(--primary)">켜짐</span>' : ''}</button>` : ''}${P.canManage ? '<button class="btn primary" data-act="pjNew">+ 과제</button>' : ''}</span></div>
+    <div class="filters">
+      <div class="seg">${[['open', `진행 중 ${n.open}`], ['done', `완료 ${n.done}`], ['all', '전체']].map(([k, t]) => `<button class="${P.filter === k ? 'on' : ''}" data-act="pjFilter" data-v="${k}">${t}</button>`).join('')}</div>
+      <label class="toggle"><input type="checkbox" data-act="pjMineOnly" ${P.mineOnly ? 'checked' : ''}> 내 담당만</label>
+    </div>
+    <div class="list">${list.length ? list.map(card).join('') : `<div class="card empty">${P.list.length ? '조건에 맞는 과제가 없습니다.' : P.canManage ? '아직 과제가 없어요. [+ 과제]로 등록하세요.' : '아직 등록된 과제가 없어요.'}</div>`}</div>`;
+}
+
+/** 과제 WBS 표: 번호 · 작업 · 담당 · 기간 · 진척 (단계 줄은 접고 펼 수 있음) */
+function viewWbs(p) {
+  const fold = P.fold[p.id] || {};
+  const rows = p.phases.map((ph, i) => {
+    const no = i + 1, open = !fold[ph.id];
+    return `<div class="wbs-row wbs-ph ${pjPhaseCls(ph)}" data-act="wbsFold" data-v="${esc(ph.id)}" role="button" tabindex="0" aria-expanded="${open}">
+        <span class="wbs-no">${no}</span>
+        <span class="wbs-name"><span class="wbs-caret">${open ? '▾' : '▸'}</span> ${esc(ph.name)} <span class="muted small">${ph.total ? `${ph.done}/${ph.total}` : '작업 없음'}</span>${ph.late ? ` <span class="pj-late small">지연 ${ph.late}</span>` : ''}</span>
+        <span class="wbs-who">${P.canManage ? `<button class="btn sm ghost" data-act="wbsAdd" data-v="${esc(ph.id)}" aria-label="${esc(ph.name)}에 작업 추가">+ 작업</button>` : ''}</span>
+        <span class="wbs-date">${ph.total ? pjRange(ph.start, ph.end) : ''}</span>
+        <span class="wbs-pct">${ph.total ? pjBar(ph.progress, ph.planned) + `<b>${ph.progress}%</b>` : ''}</span></div>`
+      + (open ? ph.tasks.map((t, k) => `<div class="wbs-row wbs-task ${t.progress >= 100 ? 'done' : ''} ${t.late ? 'late' : ''}" data-act="wbsTask" data-v="${esc(t.id)}" role="button" tabindex="0">
+        <span class="wbs-no">${no}.${k + 1}</span>
+        <span class="wbs-name">${esc(t.name)}${t.note ? `<span class="wbs-note">${esc(t.note)}</span>` : ''}</span>
+        <span class="wbs-who">${pjNames(t.who)}</span>
+        <span class="wbs-date ${t.late ? 'pj-late' : ''}">${pjRange(t.start, t.end)}${t.done ? `<span class="wbs-done">완료 ${esc(fmtShort(t.done))}</span>` : ''}</span>
+        <span class="wbs-pct">${pjBar(t.progress, t.progress >= 100 ? null : t.planned, t.late ? 'late' : t.progress >= 100 ? 'done' : '')}<b>${t.progress}%</b></span></div>`).join('') : '');
+  }).join('');
+  return `<div class="section-title" style="margin-top:4px"><button class="btn ghost sm" data-act="pjBack">← 과제 목록</button>
+      <span style="display:flex;gap:6px">${P.canManage ? '<button class="btn" data-act="pjEdit">과제 · 단계 편집</button>' : ''}</span></div>
+    <div class="card" style="margin-bottom:10px">
+      <div class="title" style="display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;font-size:17px;font-weight:700">${esc(p.title)} <span class="badge pj-st ${PJ_STATUS_CLS[p.status]}">${esc(p.status)}</span>${p.public ? ' <span class="badge">현업 공개</span>' : ''}</div>
+      <div class="meta" style="margin-top:2px">${p.requester ? esc(p.requester) + ' · ' : ''}${p.openDate ? `오픈 ${esc(fmtShort(p.openDate))}${p.status !== '완료' ? ' · ' + pjDday(p.openDate) : ''}` : '오픈일 미정'} · ${pjRange(p.start, p.end)}</div>
+      <div class="pj-prog">${pjBar(p.progress, p.planned, PJ_STATUS_CLS[p.status])}<span class="pj-pct"><b>${p.progress}%</b>${p.planned === null ? '' : ` <span class="muted">/ 계획 ${p.planned}%</span>`}</span></div>
+      <div class="meta">작업 ${p.taskCount}개 · 완료 ${p.doneCount}${p.lateCount ? ` · <span class="pj-late">지연 ${p.lateCount}</span>` : ''}${p.status === '주의' ? ' · 계획보다 늦어요' : ''}</div>
+      ${p.public && p.publicNote ? `<div class="infobox" style="margin:8px 0 0">현업 공개 메모: ${esc(p.publicNote)}</div>` : ''}
+      ${p.memo ? `<div class="small" style="white-space:pre-wrap;margin-top:8px"><span class="muted">내부 메모 ·</span> ${esc(p.memo)}</div>` : ''}
+    </div>
+    <div class="card wbs">
+      <div class="wbs-row wbs-head"><span class="wbs-no">WBS</span><span class="wbs-name">단계 · 작업</span><span class="wbs-who">담당</span><span class="wbs-date">기간</span><span class="wbs-pct">진척</span></div>
+      ${rows}
+    </div>
+    <p class="muted small" style="margin:8px 2px">작업을 누르면 ${P.canManage ? '수정' : '진척률 입력(내 작업)'} 창이 열려요. 막대의 세로선은 오늘 기준 계획 진척이에요. 과제 · 단계 진척률은 작업 기간(일수)을 가중치로 계산해요.</p>`;
+}
+
+/** 내 일정 맨 위: 내가 담당인 안 끝난 작업 (보류 과제 제외) — 지연 → 마감 가까운 순 */
+function myStepsSection() {
+  if (!P.loaded) { if (!P.loading && !P.error) loadProjects(); return ''; }
+  const today = todayStr(), tomorrow = ymd(addDays(parse(today), 1));
+  const rows = [];
+  P.list.filter((p) => p.status !== '보류').forEach((p) => pjTasks(p).forEach(({ t, ph }) => { if (t.progress < 100 && t.who.includes(S.me.email)) rows.push({ p, ph, t }); }));
+  if (!rows.length) return '';
+  rows.sort((a, b) => (b.t.late - a.t.late) || (a.t.end || '9999').localeCompare(b.t.end || '9999'));
+  return `<div class="section-title" style="margin-top:4px"><span>내 작업 <span class="muted small">${rows.length}개 · 누르면 진척률 입력</span></span><button class="btn sm ghost" data-act="tab" data-v="projects">과제 전체</button></div>
+    <div class="card pj-mine">${rows.slice(0, 10).map(({ p, ph, t }) => `<div class="pj-mrow" data-act="wbsMine" data-v="${esc(p.id)}|${esc(t.id)}" role="button" tabindex="0">
+      <span class="pj-mtext"><b>${esc(t.name)}</b> <span class="muted small">${esc(p.title)} · ${esc(ph.name)}</span></span>
+      <span class="small ${t.late ? 'pj-late' : t.end === today || t.end === tomorrow ? 'pj-soon' : 'muted'}">${t.end ? (t.late ? '지연 · ' : t.end === today ? '오늘 마감 · ' : t.end === tomorrow ? '내일 마감 · ' : '') + '~' + esc(fmtShort(t.end)) : ''}</span>
+      <span class="pj-mpct">${pjBar(t.progress, t.planned, t.late ? 'late' : '')}<b>${t.progress}%</b></span></div>`).join('')}
+      ${rows.length > 10 ? `<div class="muted small" style="padding:6px 2px 0">외 ${rows.length - 10}개는 [과제]에서 보세요.</div>` : ''}</div>`;
+}
+
+/** 진척률 입력: 빠른 버튼(0 · 25 · 50 · 75 · 100) + 숫자 */
+function pjProgressField(v) {
+  return `<div class="field"><label>진척률</label><div class="pj-pfield"><div class="seg">${[0, 25, 50, 75, 100].map((n) => `<button type="button" data-pq="${n}" class="${v === n ? 'on' : ''}">${n}</button>`).join('')}</div>
+    <span class="pj-pnum"><input type="number" name="wprog" min="0" max="100" step="5" value="${v}" inputmode="numeric" aria-label="진척률(%)">%</span></div></div>`;
+}
+function bindProgressField(m) {
+  const inp = m.querySelector('[name=wprog]');
+  const sync = () => m.querySelectorAll('[data-pq]').forEach((b) => b.classList.toggle('on', +b.dataset.pq === +inp.value));
+  m.querySelectorAll('[data-pq]').forEach((b) => (b.onclick = () => { inp.value = b.dataset.pq; sync(); }));
+  inp.oninput = sync;
+  return () => { const n = Math.round(Number(inp.value)); return isFinite(n) && n >= 0 && n <= 100 ? n : null; };
+}
+
+/** 작업 창: PM · PL은 전체 수정, 담당자는 진척률 · 메모, 그 외는 보기 */
+function openWbsTask(pid, tid, phaseId) {
+  const p = pjFind(pid);
+  if (!p) return toast('과제를 찾을 수 없습니다. 새로고침해 주세요.', true);
+  const hit = tid ? pjTasks(p).find((x) => x.t.id === tid) : null;
+  if (tid && !hit) return toast('작업을 찾을 수 없습니다. 새로고침해 주세요.', true);
+  const t = hit ? hit.t : { id: '', name: '', who: [], start: '', end: '', progress: 0, note: '' };
+  const ph = hit ? hit.ph : p.phases.find((x) => x.id === phaseId);
+  const full = P.canManage, mine = !full && pjCanEdit(t);
+  const no = `${p.phases.indexOf(ph) + 1}.${hit ? ph.tasks.indexOf(t) + 1 : ph.tasks.length + 1}`;
+  const who = t.who.slice();
+  const m = openModal(`<header><h3>${hit ? '' : '작업 추가 · '}<span class="muted">${no}</span> ${esc(hit ? t.name : ph.name)}</h3><button class="btn ghost sm" data-close>닫기</button></header>
+    <div class="content">
+      <div class="meta" style="margin:0 0 10px">${esc(p.title)} · ${esc(ph.name)}${t.done ? ` · 완료 ${esc(fmtShort(t.done))}` : t.late ? ' · <span class="pj-late">지연</span>' : ''}${t.planned !== undefined && t.planned !== null && t.progress < 100 ? ` · 오늘 기준 계획 ${t.planned}%` : ''}</div>
+      ${full ? `<div class="field"><label>작업 이름 <span class="req">*</span></label><input name="wname" maxlength="60" value="${esc(t.name)}" placeholder="예: 요구사항 정의서 작성"></div>
+      <div class="row2">
+        <div class="field"><label>시작일</label><input type="date" name="wstart" value="${esc(t.start)}"></div>
+        <div class="field"><label>종료일</label><input type="date" name="wend" value="${esc(t.end)}"></div>
+      </div>
+      <div class="field"><label>담당</label><div class="assignee-box" data-who></div></div>
+      ${hit ? `<div class="field"><label>단계</label><select name="wphase">${p.phases.map((x) => `<option value="${esc(x.id)}" ${x === ph ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div>` : ''}`
+      : `<div class="pj-info"><div><span class="muted">담당</span> ${pjNames(t.who)}</div><div><span class="muted">기간</span> ${pjRange(t.start, t.end)}</div></div>`}
+      ${full || mine ? pjProgressField(t.progress) + `<div class="field"><label>메모 <span class="muted" style="font-weight:400">산출물, 지연 사유 등</span></label><input name="wnote" maxlength="200" value="${esc(t.note)}"></div>`
+      : `<div class="pj-info"><div><span class="muted">진척</span> ${t.progress}%</div>${t.note ? `<div><span class="muted">메모</span> ${esc(t.note)}</div>` : ''}</div><p class="muted small">진척률은 작업 담당자와 PM · PL이 입력해요.</p>`}
+    </div>
+    <footer>${full && hit ? '<button class="btn danger" data-del>삭제</button><button class="btn" data-mv="-1" aria-label="위로 이동">↑</button><button class="btn" data-mv="1" aria-label="아래로 이동">↓</button>' : ''}<span class="spacer"></span><button class="btn" data-close>${full || mine ? '취소' : '닫기'}</button>${full || mine ? `<button class="btn primary" data-save>${hit ? '저장' : '추가'}</button>` : ''}</footer>`);
+  const q = (sel) => m.querySelector(sel);
+  if (!(full || mine)) return;
+  if (full) renderAssignees(q('[data-who]'), who, '', null);
+  const prog = bindProgressField(m);
+  const reopen = () => openWbsTask(pid, tid, phaseId);
+  const collect = () => {
+    const progress = prog();
+    if (progress === null) { toast('진척률은 0~100 사이로 넣어 주세요.', true); return null; }
+    if (!full) return { progress, note: q('[name=wnote]').value };
+    const name = q('[name=wname]').value.trim();
+    if (!name) { toast('작업 이름을 적어 주세요.', true); q('[name=wname]').focus(); return null; }
+    const start = q('[name=wstart]').value, end = q('[name=wend]').value;
+    if (start && end && end < start) { toast('종료일이 시작일보다 빠릅니다.', true); return null; }
+    return { id: t.id, phaseId: hit ? q('[name=wphase]').value : ph.id, name, who, start, end, progress, note: q('[name=wnote]').value };
+  };
+  q('[data-save]').onclick = () => {
+    const x = collect(); if (!x) return;
+    if (!full) return runProjects(api('setWbsProgress', pid, t.id, x.progress, x.note), x.progress >= 100 ? '완료로 저장했어요.' : `진척률 ${x.progress}%로 저장했어요.`);
+    runProjects(api('saveWbsTask', pid, x), hit ? '저장했습니다.' : '작업을 추가했습니다.');
+  };
+  m.querySelectorAll('[data-mv]').forEach((b) => (b.onclick = () => { const x = collect(); if (x) runProjects(api('saveWbsTask', pid, Object.assign(x, { move: +b.dataset.mv })), '', reopen); }));
+  if (q('[data-del]')) q('[data-del]').onclick = async () => {
+    if (await confirmBox('작업 삭제', `<p>'${esc(t.name)}' 작업을 삭제할까요?</p>`, '삭제', true)) runProjects(api('deleteWbsTask', pid, t.id), '삭제했습니다.');
+    else reopen();
+  };
+}
+
+/** PM · PL: 과제 정보 + 단계 목록 (작업은 WBS 표에서 단계별로 추가) */
+function openProjectForm(id) {
+  const ex = id ? pjFind(id) : null;
+  const f = ex ? { ...ex, phases: ex.phases.map((x) => ({ id: x.id, name: x.name, n: x.tasks.length })) }
+    : { title: '', requester: '', openDate: '', public: false, publicNote: '', hold: false, memo: '', phases: STEP_DEFAULTS.map((name) => ({ id: '', name, n: 0 })) };
+  const m = openModal(`<header><h3>${ex ? '과제 · 단계 편집' : '과제 등록'}</h3><button class="btn ghost sm" data-close>닫기</button></header>
+    <div class="content">
+      <div class="field"><label>과제 이름 <span class="req">*</span></label><input name="ptitle" maxlength="60" value="${esc(f.title)}" placeholder="예: 키워요 캔디주기 개선"></div>
+      <div class="row2">
+        <div class="field"><label>요청 부서 · 그룹사 <span class="muted" style="font-weight:400">선택</span></label><input name="preq" maxlength="40" value="${esc(f.requester)}" placeholder="예: 디지털서비스개발부"></div>
+        <div class="field"><label>오픈 예정일 <span class="muted" style="font-weight:400">선택</span></label><input type="date" name="popen" value="${esc(f.openDate)}"></div>
+      </div>
+      <div class="field"><label>단계 <span class="req">*</span> <span class="muted" style="font-weight:400">필요 없는 단계는 ✕로 빼세요. 작업은 저장 후 WBS 표에서 단계별로 추가해요.</span></label>
+        <div data-steps></div><div class="pj-addsteps" data-addsteps></div></div>
+      <label class="toggle" style="color:var(--text);margin:4px 0 6px"><input type="checkbox" name="ppublic" ${f.public ? 'checked' : ''}> <span><b>현업 공개</b> <span class="muted small">— 현업 공유 링크에 과제 이름 · 요청 부서 · 오픈일 · 단계별 기간과 진척률만 보여요 (작업 · 담당자 · 내부 메모는 안 보임)</span></span></label>
+      <div class="field" data-pnotef><label>현업에게 보여줄 한 줄 <span class="muted" style="font-weight:400">선택</span></label><input name="pnote" maxlength="100" value="${esc(f.publicNote)}" placeholder="예: 현업 검수 일정 확정 후 오픈일 조정 예정"></div>
+      <div class="field"><label>내부 메모 <span class="muted" style="font-weight:400">직원만 봐요</span></label><textarea name="pmemo" rows="2" maxlength="1000" data-grow placeholder="링크, 참고사항">${esc(f.memo)}</textarea></div>
+      <label class="toggle" style="color:var(--text)"><input type="checkbox" name="phold" ${f.hold ? 'checked' : ''}> <span>보류 <span class="muted small">— 진행을 멈춘 과제 (지연으로 표시하지 않음)</span></span></label>
+    </div>
+    <footer>${ex ? '<button class="btn danger" data-del>과제 삭제</button>' : ''}<span class="spacer"></span><button class="btn" data-close>취소</button><button class="btn primary" data-save>${ex ? '저장' : '등록'}</button></footer>`);
+  const q = (sel) => m.querySelector(sel);
+  const box = q('[data-steps]');
+  const draw = () => {
+    box.innerHTML = f.phases.map((st, i) => `<div class="pj-erow" data-si="${i}"><div class="pj-ehead"><span class="pj-vn">${i + 1}</span>
+        <input data-sname maxlength="20" value="${esc(st.name)}" aria-label="${i + 1}번째 단계 이름">${st.n ? `<span class="muted small" style="flex:none">작업 ${st.n}</span>` : ''}
+        <button type="button" class="btn sm ghost" data-up="${i}" ${i ? '' : 'disabled'} aria-label="위로">↑</button>
+        <button type="button" class="btn sm ghost" data-sdel="${i}" aria-label="${esc(st.name)} 단계 빼기">✕</button></div></div>`).join('') || '<div class="card empty">단계가 없어요. 아래에서 추가하세요.</div>';
+    box.querySelectorAll('[data-sname]').forEach((el) => (el.oninput = () => { f.phases[+el.closest('[data-si]').dataset.si].name = el.value; }));
+    box.querySelectorAll('[data-sdel]').forEach((b) => (b.onclick = () => { f.phases.splice(+b.dataset.sdel, 1); draw(); }));
+    box.querySelectorAll('[data-up]').forEach((b) => (b.onclick = () => { const i = +b.dataset.up; f.phases.splice(i - 1, 0, f.phases.splice(i, 1)[0]); draw(); }));
+    const has = new Set(f.phases.map((x) => x.name.trim()));
+    q('[data-addsteps]').innerHTML = STEP_DEFAULTS.filter((x) => !has.has(x)).map((x) => `<button type="button" class="btn sm" data-addstep="${esc(x)}">+ ${esc(x)}</button>`).join('')
+      + '<button type="button" class="btn sm" data-addstep="">+ 직접 입력</button>';
+    q('[data-addsteps]').querySelectorAll('[data-addstep]').forEach((b) => (b.onclick = () => {
+      if (f.phases.length >= 12) return toast('단계는 12개까지 넣을 수 있어요.', true);
+      const name = b.dataset.addstep, at = name ? STEP_DEFAULTS.indexOf(name) : -1;
+      const step = { id: '', name, n: 0 };
+      // 기본 단계는 원래 순서 자리에 끼워 넣음 (예: 개발을 다시 넣으면 퍼블리싱과 테스트 사이)
+      const pos = at < 0 ? -1 : f.phases.findIndex((x) => STEP_DEFAULTS.indexOf(x.name) > at);
+      f.phases.splice(pos < 0 ? f.phases.length : pos, 0, step);
+      draw();
+      if (!name) { const el = box.querySelectorAll('[data-sname]')[f.phases.indexOf(step)]; if (el) el.focus(); }
+    }));
+  };
+  draw();
+  const syncPub = () => { q('[data-pnotef]').style.display = q('[name=ppublic]').checked ? '' : 'none'; };
+  q('[name=ppublic]').onchange = syncPub; syncPub();
+  if (ex) q('[data-del]').onclick = async () => {
+    if (await confirmBox('과제 삭제', `<p>'${esc(ex.title)}' 과제를 삭제할까요? 단계와 작업 ${ex.taskCount}개도 함께 지워져요.</p>`, '삭제', true)) runProjects(api('deleteProject', ex.id), '삭제했습니다.', () => { P.open = ''; render(); });
+    else openProjectForm(id);
+  };
+  q('[data-save]').onclick = async () => {
+    const v = (n) => q(`[name=${n}]`).value;
+    if (!v('ptitle').trim()) { toast('과제 이름을 적어 주세요.', true); q('[name=ptitle]').focus(); return; }
+    if (!f.phases.length) return toast('단계를 1개 이상 넣으세요.', true);
+    const bad = f.phases.findIndex((x) => !x.name.trim());
+    if (bad >= 0) { toast(`${bad + 1}번째 단계 이름을 적어 주세요.`, true); box.querySelectorAll('[data-sname]')[bad].focus(); return; }
+    const input = { id: ex ? ex.id : '', title: v('ptitle'), requester: v('preq'), openDate: v('popen'), phases: f.phases.map((x) => ({ id: x.id, name: x.name })),
+      public: q('[name=ppublic]').checked, publicNote: v('pnote'), memo: v('pmemo'), hold: q('[name=phold]').checked };
+    const dropped = ex ? ex.phases.filter((x) => x.tasks.length && !f.phases.some((y) => y.id === x.id)) : [];
+    if (dropped.length && !(await confirmBox('단계 삭제', `<p>뺀 단계의 작업도 함께 지워져요.</p><ul>${dropped.map((x) => `<li>${esc(x.name)} — 작업 ${x.tasks.length}개</li>`).join('')}</ul>`, '삭제하고 저장', true))) return openProjectForm(id);
+    runProjects(api('saveProject', input), ex ? '저장했습니다.' : '등록했어요. 단계마다 [+ 작업]으로 작업을 넣으세요.', (r) => { P.open = r.savedId || P.open; render(); window.scrollTo(0, 0); });
+  };
+}
+/** PM: 현업 공유 링크 (보기 전용, 로그인 없음) */
+function boardUrl() {
+  const origin = MODE === 'api' ? location.origin : 'https:' + String.fromCharCode(47, 47) + 'super-sol.pages.dev';
+  return `${origin}/board#k=${P.boardKey}`;
+}
+function openBoardLink() {
+  const pub = P.list.filter((p) => p.public).length;
+  const m = openModal(`<header><h3>현업 공유 링크</h3><button class="btn ghost sm" data-close>닫기</button></header>
+    <div class="content">
+      <div class="infobox" style="margin:0 0 10px">링크를 받은 사람은 로그인 없이 <b>'현업 공개'를 켠 과제 ${pub}개</b>의 이름 · 요청 부서 · 오픈일 · 단계별 기간과 진척률만 볼 수 있어요. 작업 목록, 담당자 이름, 내부 메모, 휴가 등 다른 정보는 보이지 않아요.</div>
+      ${P.boardKey ? `<div class="field"><label>링크</label><input readonly value="${esc(boardUrl())}" data-url></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn primary" data-copy>링크 복사</button><button class="btn" data-open>열어 보기</button></div>
+        <p class="muted small" style="margin:12px 0 6px">링크가 다른 사람에게 퍼졌다면 새로 만들거나 공유를 중지하세요. 이전 링크는 바로 막혀요.</p>
+        <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" data-new>새 링크 만들기</button><button class="btn danger" data-off>공유 중지</button></div>`
+      : `<p class="muted small" style="margin:0 0 10px">아직 링크가 없어요. 오픈 전 과제 이름도 사내 정보이니, 공개할 과제만 '현업 공개'를 켜 주세요.</p><button class="btn primary" data-new>링크 만들기</button>`}
+    </div>`);
+  const q = (sel) => m.querySelector(sel);
+  if (q('[data-copy]')) q('[data-copy]').onclick = () => copyText(boardUrl());
+  if (q('[data-open]')) q('[data-open]').onclick = () => window.open(boardUrl(), '_blank', 'noopener');
+  q('[data-new]').onclick = async () => {
+    if (P.boardKey && !(await confirmBox('새 링크 만들기', '<p>새 링크를 만들면 지금 링크는 더 이상 열리지 않아요. 계속할까요?</p>', '새로 만들기'))) return openBoardLink();
+    runProjects(api('setBoardLink', true), '새 링크를 만들었어요.', openBoardLink);
+  };
+  if (q('[data-off]')) q('[data-off]').onclick = async () => {
+    if (await confirmBox('공유 중지', '<p>링크를 끄면 현업이 더 이상 볼 수 없어요. 다시 공유하려면 새 링크를 만들어야 해요.</p>', '중지', true)) runProjects(api('setBoardLink', false), '공유를 중지했어요.');
+    else openBoardLink();
+  };
+}
+
 /* ---------- 변경 이력 (PM) ---------- */
-const KIND_LABELS = { leave: '휴가', task: '업무', event: '중요 일정', request: '요청함', note: '직원 노트', early: '조기퇴근권', user: '팀원', holiday: '공휴일', meal: '식권', login: '로그인' };
+const KIND_LABELS = { leave: '휴가', task: '업무', event: '중요 일정', request: '요청함', note: '직원 노트', early: '조기퇴근권', project: '과제', user: '팀원', holiday: '공휴일', meal: '식권', login: '로그인' };
 const HX = { loaded: false, loading: false, error: '', items: [], kind: '', who: '', noLogin: PREFS.noLogin !== false, limit: 200 };
 
 function loadHistory() {
@@ -4942,6 +5416,10 @@ const GUIDE = [
   ] },
 ];
 const UPDATES = [
+  { d: '2026-12-21', items: [
+    { x: '새 메뉴 [과제]: 과제를 WBS(과제 → 단계 → 작업)로 관리해요. 작업마다 담당자 · 기간 · 진척률이 있고, 단계와 과제 진척률은 자동으로 계산돼요. 내가 맡은 작업은 [내 일정] 맨 위 [내 작업]에서 진척률을 입력해요.' },
+    { x: "PM은 [과제] → [현업 공유]로 링크를 만들어 현업에게 단계별 진행 상황을 보여줄 수 있어요. '현업 공개'를 켠 과제만 보이고, 작업 · 담당자 · 내부 메모는 보이지 않아요.", r: 'pm' },
+  ] },
   { d: '2026-12-15', items: [
     { x: '[외부직원 자동 채우기]로 올해나 지난해를 채울 때는 누구의 휴가가 며칠에서 며칠로 바뀌는지 보여주고 한 번 더 물어봐요.', r: 'pm' },
   ] },
@@ -5842,6 +6320,7 @@ async function boot() {
   W.loaded = false; W.tasks = []; W.error = '';
   R.loaded = false; R.list = []; R.error = '';
   E.loaded = false; E.items = [];
+  P.loaded = false; P.list = []; P.boardKey = ''; P.error = '';
   N.loaded = false; N.d = null; N.person = '';
   screen = 'loading'; render();
   const fromUrl = await readUrlToken();
@@ -5933,6 +6412,17 @@ document.addEventListener('click', (e) => {
     case 'toCal': openToCal(v); break;
     case 'drawView': openDrawView(v); break;
     case 'earlyNew': openEarlyForm('', v); break;
+    case 'pjNew': openProjectForm(''); break;
+    case 'pjOpen': P.open = v; render(); window.scrollTo(0, 0); break;
+    case 'pjBack': P.open = ''; render(); window.scrollTo(0, 0); break;
+    case 'pjEdit': openProjectForm(P.open); break;
+    case 'wbsFold': { if (e.target.closest('[data-act="wbsAdd"]')) break; const f = P.fold[P.open] || (P.fold[P.open] = {}); f[v] = !f[v]; render(); break; }
+    case 'wbsAdd': openWbsTask(P.open, '', v); break;
+    case 'wbsTask': openWbsTask(P.open, v); break;
+    case 'wbsMine': { const [pid, tid] = v.split('|'); openWbsTask(pid, tid); break; }
+    case 'pjBoard': openBoardLink(); break;
+    case 'pjFilter': P.filter = v; render(); break;
+    case 'pjReload': P.error = ''; render(); break;
     case 'memberGroup': ui.memberGroup = v === 'vendor' ? 'vendor' : 'part'; savePrefs(); render(); break;
     case 'notePerson': N.person = v; N.kindF = ''; if (ui.tab === 'notes') { render(); window.scrollTo(0, 0); } else goTab('notes'); break;
     case 'noteBack': N.person = ''; render(); window.scrollTo(0, 0); break;
@@ -6046,7 +6536,7 @@ document.addEventListener('click', (e) => {
     case 'refresh': refreshData(true); break;
     case 'meal': approveMeal(); break;
     case 'copyAttendance': openAttendance(v); break;
-    case 'logout': setToken(''); syncUrlToken(''); S = null; W.loaded = false; W.tasks = []; R.loaded = false; R.list = []; E.loaded = false; E.items = []; N.loaded = false; N.d = null; N.person = ''; closeModal(); screen = 'login'; ui.tab = 'cal'; render(); break;
+    case 'logout': setToken(''); syncUrlToken(''); S = null; W.loaded = false; W.tasks = []; R.loaded = false; R.list = []; E.loaded = false; E.items = []; P.loaded = false; P.list = []; P.boardKey = ''; N.loaded = false; N.d = null; N.person = ''; closeModal(); screen = 'login'; ui.tab = 'cal'; render(); break;
     case 'reload': boot(); break;
     case 'reset': Mock._reset(); setToken(Mock._tokenFor('lead@example.com')); boot(); break;
   }
@@ -6072,6 +6562,7 @@ document.addEventListener('change', (e) => {
     case 'noteVendor': N.vendorF = t.value; render(); break;
     case 'noteRenew': N.renewF = t.value; render(); break;
     case 'todoDone': toggleTodo(t.dataset.v, t.checked); break;
+    case 'pjMineOnly': P.mineOnly = t.checked; render(); break;
     case 'noteTodoDone': if (t.checked) toggleNoteTodo(t.dataset.v); break;
     case 'todoDueDate': { // 날짜를 고르면 칩 선택은 풀고 그 날짜로 (다시 그리지 않아 적던 글은 그대로)
       ui.todoDue = t.value;
@@ -6347,6 +6838,10 @@ async function refreshData(manual) {
     if (E.loaded && seq === stateSeq && isAdmin()) {
       const x = await api('getEarly');
       if (seq === stateSeq && JSON.stringify(x.items) !== JSON.stringify(E.items)) { E.items = x.items || []; changed = true; }
+    }
+    if (P.loaded && seq === stateSeq) {
+      const x = await api('getProjects');
+      if (seq === stateSeq && (JSON.stringify(x.projects) !== JSON.stringify(P.list) || (x.boardKey || '') !== P.boardKey)) { setProjects(x); changed = true; }
     }
     if (R.loaded && seq === stateSeq) {
       const q = await api('getRequests');

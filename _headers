@@ -3,3 +3,11 @@
   Cache-Control: no-cache
 /index.html
   Cache-Control: no-cache
+/board
+  Cache-Control: no-cache
+  X-Robots-Tag: noindex, nofollow
+  Referrer-Policy: no-referrer
+/board.html
+  Cache-Control: no-cache
+  X-Robots-Tag: noindex, nofollow
+  Referrer-Policy: no-referrer

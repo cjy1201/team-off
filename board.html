@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>슈퍼SOL 전담반 과제 진행 현황</title>
+<style>
+  :root { --bg: #f5f6f8; --card: #fff; --text: #1d2330; --muted: #6b7280; --line: #e3e6eb; --primary: #1f5eff; --primary-weak: #e8efff;
+    --ok: #15803d; --ok-weak: #e7f6ec; --danger: #d92d20; --danger-weak: #fdecea; --warn: #b54708; --warn-weak: #fff4e5; --chip: #f0f2f5; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #0f1115; --card: #171a21; --text: #e7e9ee; --muted: #9aa3b2; --line: #2a2f3a; --primary: #6b93ff; --primary-weak: #1c2742;
+    --ok: #4ade80; --ok-weak: #15291d; --danger: #ff6b5e; --danger-weak: #3a1b19; --warn: #f5a524; --warn-weak: #33260f; --chip: #1f232c; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Segoe UI", sans-serif; word-break: keep-all; overflow-wrap: anywhere; }
+  .wrap { max-width: 920px; margin: 0 auto; padding: 0 16px; }
+  header { padding: 20px 0 8px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 13px; }
+  .sum { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 14px 0 6px; }
+  .sum div { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  .sum b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
+  .sum span { color: var(--muted); font-size: 13px; }
+  .sum .late b { color: var(--danger); }
+  .bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 12px 0; }
+  .bar .gap { flex: 1; }
+  .seg button, select { font: inherit; font-size: 14px; border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 8px; padding: 6px 12px; min-height: 36px; cursor: pointer; }
+  .seg { display: flex; gap: 6px; }
+  .seg button[aria-pressed=true] { border-color: var(--primary); background: var(--primary-weak); color: var(--primary); font-weight: 600; }
+  :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+  h2 { font-size: 15px; color: var(--muted); margin: 22px 0 8px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 8px; }
+  .title { font-weight: 700; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+  .meta { color: var(--muted); font-size: 13px; margin-top: 2px; }
+  .badge { font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: var(--chip); color: var(--muted); }
+  .st-doing { background: var(--primary-weak); color: var(--primary); }
+  .st-late { background: var(--danger-weak); color: var(--danger); }
+  .st-done { background: var(--ok-weak); color: var(--ok); }
+  .st-hold { background: var(--warn-weak); color: var(--warn); }
+  .steps { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 10px; }
+  .step { font-size: 12.5px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+  .step.done { background: var(--ok-weak); border-color: transparent; color: var(--ok); }
+  .step.now { border-color: var(--primary); color: var(--primary); font-weight: 600; }
+  .arrow { width: 8px; height: 1px; background: var(--line); }
+  .progrow { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+  .prog { position: relative; flex: 1; height: 8px; border-radius: 4px; background: var(--line); }
+  .prog i { display: block; height: 100%; border-radius: 4px; background: var(--primary); }
+  .prog b { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--text); opacity: .5; }
+  .pct { font-size: 13px; white-space: nowrap; }
+  .step.late { border-color: var(--danger); color: var(--danger); font-weight: 600; }
+  .note { font-size: 13.5px; margin-top: 8px; padding: 6px 10px; background: var(--chip); border-radius: 8px; }
+  .open { list-style: none; margin: 0; padding: 0; }
+  .open li { display: flex; gap: 12px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 14px; }
+  .open li:first-child { border-top: 0; }
+  .open .d { width: 92px; flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .center { text-align: center; color: var(--muted); padding: 60px 16px; }
+  footer { color: var(--muted); font-size: 12.5px; padding: 24px 0 48px; }
+  @media (max-width: 520px) { .sum b { font-size: 19px; } }
+</style>
+</head>
+<body>
+<div id="app" class="wrap"><p class="center">불러오는 중…</p></div>
+<script>
+'use strict';
+(function () {
+  var app = document.getElementById('app');
+  var key = new URLSearchParams(location.hash.slice(1)).get('k') || '';
+  var data = null, err = '', filter = 'open', dept = '';
+  var W = ['일', '월', '화', '수', '목', '금', '토'];
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+  var parse = function (s) { return new Date(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)); };
+  var fmt = function (s) { var d = parse(s); return (d.getMonth() + 1) + '/' + d.getDate() + '(' + W[d.getDay()] + ')'; };
+  var dday = function (s) { var n = Math.round((parse(s) - parse(data.today)) / 864e5); return n === 0 ? 'D-day' : n > 0 ? 'D-' + n : 'D+' + (-n); };
+  var CLS = { '진행 중': 'st-doing', '주의': 'st-hold', '지연': 'st-late', '완료': 'st-done', '보류': 'st-hold' };
+
+  function b64url(s) {
+    var bin = Array.from(new TextEncoder().encode(s), function (b) { return String.fromCharCode(b); }).join('');
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  async function call() {
+    var body = JSON.stringify({ fn: 'getBoard', args: [key] });
+    var res;
+    try { res = await fetch('/api', { method: 'POST', body: body, cache: 'no-store' }); }
+    catch (e) { res = await fetch('/api?q=' + b64url(body), { cache: 'no-store' }); } // 회사망이 POST를 막을 때
+    var r = await res.json();
+    if (!r.ok) throw new Error(r.error || '불러오지 못했어요.');
+    return r.data;
+  }
+  async function load() {
+    if (!key) { err = '받은 링크로 열어 주세요.'; render(); return; }
+    try { data = await call(); err = ''; } catch (e) { err = e.message || '불러오지 못했어요.'; if (data && !/링크/.test(err)) err = ''; }
+    render();
+  }
+  function card(p) {
+    var cur = p.phases.filter(function (x) { return x.progress < 100; })[0];
+    var cls = function (x) { return x.progress >= 100 ? 'done' : x.late ? 'late' : x.progress > 0 ? 'now' : ''; };
+    return '<div class="card"><div class="title">' + esc(p.title) + ' <span class="badge ' + (CLS[p.status] || '') + '">' + esc(p.status) + '</span></div>'
+      + '<div class="meta">' + (p.requester ? esc(p.requester) + ' · ' : '') + (p.openDate ? '오픈 예정 ' + fmt(p.openDate) + (p.status !== '완료' ? ' · ' + dday(p.openDate) : '') : '오픈일 미정')
+      + (cur && p.status !== '완료' ? ' · 지금 <b>' + esc(cur.name) + '</b> 단계' : '') + '</div>'
+      + '<div class="progrow"><div class="prog" role="progressbar" aria-valuenow="' + p.progress + '" aria-valuemin="0" aria-valuemax="100" aria-label="진척률"><i style="width:' + p.progress + '%"></i>'
+      + (p.planned === null || p.planned === undefined ? '' : '<b style="left:' + p.planned + '%" title="계획 ' + p.planned + '%"></b>') + '</div><span class="pct"><b>' + p.progress + '%</b>'
+      + (p.planned === null || p.planned === undefined ? '' : ' <span class="sub">/ 계획 ' + p.planned + '%</span>') + '</span></div>'
+      + '<div class="steps">' + p.phases.map(function (x) { var c = cls(x); return '<span class="step ' + c + '" title="' + esc(x.name) + (x.start ? ' ' + fmt(x.start) + ' ~ ' + fmt(x.end) : '') + '">' + (c === 'done' ? '✓ ' : '') + esc(x.name) + (c && c !== 'done' ? ' ' + x.progress + '%' : '') + '</span>'; }).join('<i class="arrow"></i>') + '</div>'
+      + (p.note ? '<div class="note">' + esc(p.note) + '</div>' : '') + '</div>';
+  }
+  function render() {
+    if (!data) { app.innerHTML = '<p class="center">' + esc(err || '불러오는 중…') + '</p>'; return; }
+    var all = data.projects;
+    var depts = all.map(function (p) { return p.requester; }).filter(function (x, i, a) { return x && a.indexOf(x) === i; }).sort();
+    if (dept && depts.indexOf(dept) < 0) dept = '';
+    var mine = all.filter(function (p) { return !dept || p.requester === dept; });
+    var open = mine.filter(function (p) { return p.status !== '완료'; });
+    var late = open.filter(function (p) { return p.status === '지연'; }).length;
+    var month = data.today.slice(0, 7);
+    var thisMonth = mine.filter(function (p) { return p.openDate && p.openDate.slice(0, 7) === month; }).length;
+    var list = filter === 'open' ? open : mine.filter(function (p) { return p.status === '완료'; });
+    var rank = { '지연': 0, '주의': 1, '진행 중': 2, '예정': 3, '보류': 4, '완료': 5 };
+    list = list.slice().sort(function (a, b) { return filter === 'done' ? (b.openDate || '').localeCompare(a.openDate || '') : rank[a.status] - rank[b.status] || (a.openDate || '9999').localeCompare(b.openDate || '9999'); });
+    var lim = parse(data.today); lim.setDate(lim.getDate() + 60);
+    var limS = lim.getFullYear() + '-' + String(lim.getMonth() + 1).padStart(2, '0') + '-' + String(lim.getDate()).padStart(2, '0');
+    var soon = open.filter(function (p) { return p.openDate && p.openDate >= data.today && p.openDate <= limS; }).sort(function (a, b) { return a.openDate.localeCompare(b.openDate); });
+    app.innerHTML = '<header><h1>슈퍼SOL 전담반 과제 진행 현황</h1><div class="sub">' + fmt(data.today) + ' 기준 · 1분마다 자동으로 새로 고쳐져요 · 막대의 세로선은 오늘 기준 계획 진척</div>'
+      + '<div class="sum"><div><b>' + open.length + '</b><span>진행 중</span></div><div class="late"><b>' + late + '</b><span>일정 지연</span></div><div><b>' + thisMonth + '</b><span>이번 달 오픈</span></div></div></header>'
+      + (err ? '<p class="sub" role="status">' + esc(err) + '</p>' : '')
+      + (soon.length ? '<h2>다가오는 오픈 (60일)</h2><div class="card"><ul class="open">' + soon.map(function (p) { return '<li><span class="d">' + fmt(p.openDate) + ' ' + dday(p.openDate) + '</span><span>' + esc(p.title) + (p.requester ? ' <span class="sub">' + esc(p.requester) + '</span>' : '') + '</span></li>'; }).join('') + '</ul></div>' : '')
+      + '<div class="bar"><div class="seg">' + [['open', '진행 중 ' + open.length], ['done', '최근 완료']].map(function (x) { return '<button data-f="' + x[0] + '" aria-pressed="' + (filter === x[0]) + '">' + x[1] + '</button>'; }).join('') + '</div><span class="gap"></span>'
+      + (depts.length > 1 ? '<select aria-label="요청 부서"><option value="">전체 부서</option>' + depts.map(function (d) { return '<option' + (d === dept ? ' selected' : '') + '>' + esc(d) + '</option>'; }).join('') + '</select>' : '') + '</div>'
+      + (list.length ? list.map(card).join('') : '<div class="card center" style="padding:30px">' + (filter === 'open' ? '진행 중인 과제가 없어요.' : '최근 30일 안에 끝난 과제가 없어요.') + '</div>')
+      + '<footer>진행 상황은 전담반이 단계를 마칠 때마다 바로 반영돼요. 문의는 전담반 PM에게 해 주세요.</footer>';
+    app.querySelectorAll('[data-f]').forEach(function (b) { b.onclick = function () { filter = b.dataset.f; render(); }; });
+    var sel = app.querySelector('select'); if (sel) sel.onchange = function () { dept = sel.value; render(); };
+  }
+  load();
+  setInterval(function () { if (!document.hidden && data) load(); }, 60000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && data) load(); });
+  window.addEventListener('hashchange', function () { key = new URLSearchParams(location.hash.slice(1)).get('k') || ''; data = null; load(); });
+})();
+</script>
+</body>
+</html>

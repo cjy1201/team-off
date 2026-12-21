@@ -13,7 +13,7 @@ import { mealOverview, mealStatus, requestMeal } from '../lib/meal-queue.js';
 const DEPLOY_ID = 'AKfycbyJlnAadwmv1SzNsrGRL01ornXEGcSefstb79pJKqld6RsVVSzzbnIzzzEiIUU3mQzt';
 
 // 조회만 하는 요청은 구글 응답 전달(echo)이 실패하면 다시 보내도 안전하다
-const READ_ONLY = new Set(['getBootstrap', 'checkLeave', 'getTasks', 'checkTaskAbsence', 'checkMeal', 'mealStatus']);
+const READ_ONLY = new Set(['getBootstrap', 'checkLeave', 'getTasks', 'checkTaskAbsence', 'checkMeal', 'mealStatus', 'getProjects', 'getBoard']);
 
 const HEADERS = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' };
 const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: HEADERS });
