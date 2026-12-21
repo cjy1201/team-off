@@ -48,6 +48,21 @@
   .prog b { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--text); opacity: .5; }
   .pct { font-size: 13px; white-space: nowrap; }
   .step.late { border-color: var(--danger); color: var(--danger); font-weight: 600; }
+  .gt { --gw: 72px; position: relative; margin-top: 12px; font-size: 12px; }
+  .gr { display: flex; align-items: center; height: 22px; }
+  .gh { height: 18px; color: var(--muted); }
+  .gn { width: var(--gw); flex: none; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 6px; }
+  .gk { position: relative; flex: 1; height: 100%; border-left: 1px solid var(--line); }
+  .gm { position: absolute; top: 0; padding-left: 3px; border-left: 1px solid var(--line); height: 1000px; white-space: nowrap; font-size: 11px; }
+  .ge { position: absolute; top: 0; left: 3px; font-size: 11px; } .ge.r { left: auto; right: 0; }
+  .gh .gk { overflow: visible; border-left: 0; }
+  .gt { overflow: hidden; }
+  .gb { position: absolute; top: 6px; height: 10px; min-width: 3px; border-radius: 3px; background: color-mix(in srgb, var(--primary) 25%, transparent); overflow: hidden; }
+  .gb i { display: block; height: 100%; background: var(--primary); }
+  .gb.done { background: color-mix(in srgb, var(--ok) 30%, transparent); } .gb.done i { background: var(--ok); }
+  .gb.late { box-shadow: inset 0 0 0 1px var(--danger); background: color-mix(in srgb, var(--danger) 20%, transparent); } .gb.late i { background: var(--danger); }
+  .gl { position: absolute; top: 16px; bottom: 0; border-left: 2px solid var(--primary); }
+  .gl.open { border-left: 2px dashed var(--warn); }
   .note { font-size: 13.5px; margin-top: 8px; padding: 6px 10px; background: var(--chip); border-radius: 8px; }
   .open { list-style: none; margin: 0; padding: 0; }
   .open li { display: flex; gap: 12px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 14px; }
@@ -91,6 +106,35 @@
     try { data = await call(); err = ''; } catch (e) { err = e.message || '불러오지 못했어요.'; if (data && !/링크/.test(err)) err = ''; }
     render();
   }
+  /* 단계 간트: 카드 너비에 맞춰 (가로 스크롤 없음) — 막대 진한 부분 = 진척률, 파란 선 = 오늘, 주황 점선 = 오픈 */
+  function gantt(p) {
+    var ds = [data.today];
+    p.phases.forEach(function (x) { if (x.start) ds.push(x.start); if (x.end) ds.push(x.end); });
+    if (p.openDate) ds.push(p.openDate);
+    if (ds.length < 3) return '';
+    ds.sort();
+    var a = parse(ds[0]), b = parse(ds[ds.length - 1]);
+    a.setDate(a.getDate() - 1); b.setDate(b.getDate() + 2);
+    var span = (b - a) / 864e5;
+    var pos = function (s, end) { var d = parse(s); if (end) d.setDate(d.getDate() + 1); return ((d - a) / 864e5 / span * 100).toFixed(2) + '%'; };
+    var ticks = '', m = new Date(a.getFullYear(), a.getMonth() + 1, 1);
+    for (; m < b; m = new Date(m.getFullYear(), m.getMonth() + 1, 1)) {
+      var mp = ((m - a) / 864e5 / span * 100);
+      if (mp > 14 && mp < 84) ticks += '<span class="gm" style="left:' + mp.toFixed(2) + '%">' + (m.getMonth() === 0 ? m.getFullYear() + '. ' : '') + (m.getMonth() + 1) + '월</span>';
+    }
+    var md = function (d) { return (d.getMonth() + 1) + '/' + d.getDate(); };
+    var last = new Date(b); last.setDate(last.getDate() - 1);
+    ticks = '<span class="ge">' + md(a) + '</span>' + ticks + '<span class="ge r">' + md(last) + '</span>';
+    var line = function (ds2, cls) { return '<span class="gl ' + cls + '" style="left:calc(var(--gw) + (100% - var(--gw)) * ' + ((parse(ds2) - a) / 864e5 + 0.5) / span + ')"></span>'; };
+    return '<div class="gt" aria-label="단계 일정"><div class="gr gh"><span class="gn"></span><span class="gk">' + ticks + '</span></div>'
+      + p.phases.map(function (x) {
+        var c = x.progress >= 100 ? 'done' : x.late ? 'late' : '';
+        return '<div class="gr"><span class="gn" title="' + esc(x.name) + '">' + esc(x.name) + '</span><span class="gk">'
+          + (x.start && x.end ? '<span class="gb ' + c + '" title="' + esc(x.name) + ' ' + fmt(x.start) + ' ~ ' + fmt(x.end) + ' · ' + x.progress + '%" style="left:' + pos(x.start) + ';width:calc(' + pos(x.end, true) + ' - ' + pos(x.start) + ')"><i style="width:' + x.progress + '%"></i></span>' : '<span class="sub" style="font-size:11px">기간 미정</span>')
+          + '</span></div>';
+      }).join('')
+      + line(data.today, 'today') + (p.openDate ? line(p.openDate, 'open') : '') + '</div>';
+  }
   function card(p) {
     var cur = p.phases.filter(function (x) { return x.progress < 100; })[0];
     var cls = function (x) { return x.progress >= 100 ? 'done' : x.late ? 'late' : x.progress > 0 ? 'now' : ''; };
@@ -101,6 +145,7 @@
       + (p.planned === null || p.planned === undefined ? '' : '<b style="left:' + p.planned + '%" title="계획 ' + p.planned + '%"></b>') + '</div><span class="pct"><b>' + p.progress + '%</b>'
       + (p.planned === null || p.planned === undefined ? '' : ' <span class="sub">/ 계획 ' + p.planned + '%</span>') + '</span></div>'
       + '<div class="steps">' + p.phases.map(function (x) { var c = cls(x); return '<span class="step ' + c + '" title="' + esc(x.name) + (x.start ? ' ' + fmt(x.start) + ' ~ ' + fmt(x.end) : '') + '">' + (c === 'done' ? '✓ ' : '') + esc(x.name) + (c && c !== 'done' ? ' ' + x.progress + '%' : '') + '</span>'; }).join('<i class="arrow"></i>') + '</div>'
+      + gantt(p)
       + (p.note ? '<div class="note">' + esc(p.note) + '</div>' : '') + '</div>';
   }
   function render() {
@@ -119,7 +164,7 @@
     var lim = parse(data.today); lim.setDate(lim.getDate() + 60);
     var limS = lim.getFullYear() + '-' + String(lim.getMonth() + 1).padStart(2, '0') + '-' + String(lim.getDate()).padStart(2, '0');
     var soon = open.filter(function (p) { return p.openDate && p.openDate >= data.today && p.openDate <= limS; }).sort(function (a, b) { return a.openDate.localeCompare(b.openDate); });
-    app.innerHTML = '<header><h1>슈퍼SOL 전담반 과제 진행 현황</h1><div class="sub">' + fmt(data.today) + ' 기준 · 1분마다 자동으로 새로 고쳐져요 · 막대의 세로선은 오늘 기준 계획 진척</div>'
+    app.innerHTML = '<header><h1>슈퍼SOL 전담반 과제 진행 현황</h1><div class="sub">' + fmt(data.today) + ' 기준 · 1분마다 자동으로 새로 고쳐져요 · 진척 막대의 세로선은 오늘 기준 계획 · 일정표의 파란 선은 오늘, 주황 점선은 오픈 예정일</div>'
       + '<div class="sum"><div><b>' + open.length + '</b><span>진행 중</span></div><div class="late"><b>' + late + '</b><span>일정 지연</span></div><div><b>' + thisMonth + '</b><span>이번 달 오픈</span></div></div></header>'
       + (err ? '<p class="sub" role="status">' + esc(err) + '</p>' : '')
       + (soon.length ? '<h2>다가오는 오픈 (60일)</h2><div class="card"><ul class="open">' + soon.map(function (p) { return '<li><span class="d">' + fmt(p.openDate) + ' ' + dday(p.openDate) + '</span><span>' + esc(p.title) + (p.requester ? ' <span class="sub">' + esc(p.requester) + '</span>' : '') + '</span></li>'; }).join('') + '</ul></div>' : '')
