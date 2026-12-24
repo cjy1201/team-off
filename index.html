@@ -3005,20 +3005,61 @@ function repeatDates(startDate, endDate, rep, holidaySet, after) {
   return out;
 }
 
-/** 반복 연장 날짜 (서버 extendTaskSeries와 같은 규칙): 매월이면 가장 많이 쓰인 날짜의 회차, 그 밖에는 첫 회차를 기준으로 마지막 회차 다음부터 */
+/**
+ * 매월 반복의 원래 기준일 추정 (서버 monthlyRule_과 같은 규칙). 휴일 때문에 옮겨진 회차가 더 많을 수 있어서(13일 → 12일), 많이 나온 날짜가 아니라
+ * '매월 N일 + 휴일 처리' 규칙마다 날짜를 만들어 보고 실제 회차와 가장 잘 맞는 규칙을 고른다. → { day, offDay }
+ */
+function monthlyRule(dates, holidays) {
+  const DAY = 864e5;
+  const toT = (ds) => Date.UTC(+ds.slice(0, 4), +ds.slice(5, 7) - 1, +ds.slice(8, 10));
+  const toS = (t) => new Date(t).toISOString().slice(0, 10);
+  const off = (t) => { const w = new Date(t).getUTCDay(); return w === 0 || w === 6 || !!holidays[toS(t)]; };
+  const ds = dates.slice().sort(), have = {};
+  ds.forEach((d) => (have[d] = true));
+  const first = ds[0], last = ds[ds.length - 1];
+  const y0 = +first.slice(0, 4), m0 = +first.slice(5, 7) - 1;
+  const months = (+last.slice(0, 4) - y0) * 12 + (+last.slice(5, 7) - 1 - m0);
+  let best = null;
+  for (let day = 1; day <= 31; day++) {
+    ['skip', 'prev', 'next', 'keep'].forEach((offDay) => {
+      let hit = 0, exact = 0, miss = 0;
+      for (let i = -1; i <= months + 1; i++) { // 앞뒤 한 달씩 더: 1일이 전달 말일로 당겨지는 경우 등
+        const t = Date.UTC(y0, m0 + i, day);
+        if (new Date(t).getUTCDate() !== day) continue; // 31일이 없는 달
+        let at = t;
+        if (off(t)) {
+          if (offDay === 'skip') continue;
+          if (offDay === 'prev') while (off(at)) at -= DAY;
+          if (offDay === 'next') while (off(at)) at += DAY;
+        }
+        const s = toS(at);
+        if (have[s]) { hit++; if (at === t) exact++; } else if (s > first && s < last) miss++;
+      }
+      const score = hit * 100 - miss * 10 + exact;
+      if (!best || score > best.score) best = { day, offDay, score };
+    });
+  }
+  return { day: best.day, offDay: best.offDay };
+}
+
+/** 매월 연장의 시작 기준 (서버 monthlyBase_와 같은 규칙) */
+function monthlyBase(last, day) {
+  for (let i = 1; ; i++) {
+    const d = new Date(Date.UTC(+last.slice(0, 4), +last.slice(5, 7) - 1 - i, day));
+    if (d.getUTCDate() === day) return d.toISOString().slice(0, 10);
+  }
+}
+
+/** 반복 연장 날짜 (서버 extendTaskSeries와 같은 규칙): 매월이면 rep.day(기준일, 없으면 추정), 그 밖에는 첫 회차를 기준으로 마지막 회차 다음부터 */
 function seriesExtendDates(list, rep, holidaySet) {
   const sorted = list.slice().sort((a, b) => (a.startDate < b.startDate ? -1 : a.startDate > b.startDate ? 1 : 0));
   const last = sorted[sorted.length - 1];
-  let base = sorted[0];
-  if (rep.freq === 'monthly') {
-    const cnt = {};
-    sorted.forEach((x) => (cnt[x.startDate.slice(8)] = (cnt[x.startDate.slice(8)] || 0) + 1));
-    const day = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a] || (a < b ? -1 : 1))[0];
-    base = sorted.find((x) => x.startDate.slice(8) === day);
-  }
+  const monthly = rep.freq === 'monthly';
+  const base = monthly ? monthlyBase(last.startDate, Number(rep.day) || monthlyRule(sorted.map((x) => x.startDate), holidaySet || D.holidays || {}).day) : sorted[0].startDate;
   const span = Math.round((parse(last.endDate) - parse(last.startDate)) / 864e5);
   const have = new Set(sorted.map((x) => x.startDate));
-  const out = repeatDates(base.startDate, ymd(addDays(parse(base.startDate), span)), rep, holidaySet, last.startDate).filter(([s1]) => !have.has(s1));
+  const out = repeatDates(base, ymd(addDays(parse(base), span)), rep, holidaySet, last.startDate)
+    .filter(([s1]) => !have.has(s1) && (!monthly || Math.round((parse(s1) - parse(last.startDate)) / 864e5) > 14));
   if (!out.length) throw new Error('반복 조건에 맞는 날짜가 없습니다.');
   return { last, dates: out };
 }
@@ -3036,15 +3077,8 @@ function guessRepeat(list) {
   if (gaps.length && Math.max(...gaps) <= 4 && new Set(dows).size >= 3 && dows.every((w) => w >= 1 && w <= 5)) freq = 'weekday';
   else if (minGap >= 25) freq = 'monthly';
   else if (minGap >= 14) freq = 'biweekly';
-  let offDay = 'skip';
-  if (freq === 'monthly') {
-    const dc = {};
-    ds.forEach((d) => (dc[d.slice(8)] = (dc[d.slice(8)] || 0) + 1));
-    const main = +Object.keys(dc).sort((a, b) => dc[b] - dc[a])[0];
-    const moved = ds.map((d) => +d.slice(8)).filter((x) => x !== main);
-    if (moved.length) offDay = moved.some((x) => x > main || main - x > 20) ? 'next' : 'prev';
-  }
-  return { freq, days: days.length ? days : [dows[dows.length - 1]], offDay };
+  const mr = monthlyRule(ds, D.holidays || {});
+  return { freq, days: days.length ? days : [dows[dows.length - 1]], offDay: freq === 'monthly' ? mr.offDay : 'skip', day: mr.day };
 }
 
 function openSeriesExtend(id) {
@@ -3053,13 +3087,23 @@ function openSeriesExtend(id) {
   const list = W.tasks.filter((x) => x.series === t.series);
   const g = guessRepeat(list);
   const last = list.reduce((a, b) => (b.startDate > a.startDate ? b : a));
-  const rep = { freq: g.freq, days: g.days, offDay: g.offDay, until: ymd(addDays(parse(last.startDate), 91)) };
+  const rep = { freq: g.freq, days: g.days, offDay: g.offDay, day: g.day, until: '' };
+  // 종료일 = 마지막 회차 + n개월. 매월이면 그 달 말일까지 (13일이 앞당겨져 12일에 끝난 반복도 마지막 달이 빠지지 않게, 최대 366일)
+  const untilAfter = (n) => {
+    const a = parse(last.startDate), max = ymd(addDays(a, 366));
+    const e = ymd(rep.freq === 'monthly' ? new Date(a.getFullYear(), a.getMonth() + n + 1, 0) : new Date(a.getFullYear(), a.getMonth() + n, a.getDate()));
+    return e > max ? max : e;
+  };
+  rep.until = untilAfter(3);
   const m = openModal(`<header><h3>반복 연장</h3><button class="btn ghost sm" data-close>닫기</button></header>
     <div class="content">
       <p style="margin-top:0">[${esc(last.part)}] ${esc(last.title)}<br><span class="muted small">지금 ${list.length}회 · 마지막 ${fmtShort(last.startDate)}</span></p>
       <div class="field"><label>반복 방식</label>
         <select name="xFreq"><option value="weekday">매일 (평일)</option><option value="weekly">매주</option><option value="biweekly">격주</option><option value="monthly">매월 (같은 날짜)</option></select>
         <div class="seg" data-xdays style="margin-top:8px">${['일', '월', '화', '수', '목', '금', '토'].map((w, i) => `<button type="button" data-xd="${i}">${w}</button>`).join('')}</div></div>
+      <div class="field" data-xdayf><label>매월 기준일</label>
+        <select name="xDay">${Array.from({ length: 31 }, (_, i) => `<option value="${i + 1}">${i + 1}일</option>`).join('')}</select>
+        <div class="muted small" style="margin-top:4px">휴일로 옮겨지기 전의 원래 날짜예요. 지난 회차를 보고 골랐으니 다르면 바꿔 주세요.</div></div>
       <div class="field"><label>새 반복 종료일</label><input type="date" name="xUntil" value="${rep.until}" min="${ymd(addDays(parse(last.startDate), 1))}">
         <div class="seg" style="margin-top:8px">${[[3, '3개월'], [6, '6개월'], [12, '1년']].map(([n, l]) => `<button type="button" data-xm="${n}">+${l}</button>`).join('')}</div></div>
       <div class="field"><label>공휴일<span data-xwk> · 주말</span>에 걸리면</label>
@@ -3069,33 +3113,33 @@ function openSeriesExtend(id) {
     </div>
     <footer><span class="spacer"></span><button class="btn" data-close>취소</button><button class="btn primary" data-save>연장</button></footer>`);
   const q = (sel) => m.querySelector(sel);
-  q('[name=xFreq]').value = rep.freq; q('[name=xOff]').value = rep.offDay;
+  q('[name=xFreq]').value = rep.freq; q('[name=xOff]').value = rep.offDay; q('[name=xDay]').value = rep.day;
   let n = 0;
   const paint = () => {
     q('[data-xdays]').style.display = rep.freq === 'weekly' || rep.freq === 'biweekly' ? '' : 'none';
+    q('[data-xdayf]').style.display = rep.freq === 'monthly' ? '' : 'none';
     q('[data-xwk]').style.display = rep.freq === 'monthly' ? '' : 'none';
     m.querySelectorAll('[data-xd]').forEach((b) => b.classList.toggle('on', rep.days.includes(+b.dataset.xd)));
-    rep.until = q('[name=xUntil]').value; rep.offDay = q('[name=xOff]').value;
+    rep.until = q('[name=xUntil]').value; rep.offDay = q('[name=xOff]').value; rep.day = +q('[name=xDay]').value;
     try {
       const r = seriesExtendDates(list, rep);
       n = r.dates.length;
-      q('[data-xinfo]').innerHTML = `<b>${n}회</b> 추가돼요 (${fmtShort(r.dates[0][0])} ~ ${fmtShort(r.dates[n - 1][0])})`;
+      q('[data-xinfo]').innerHTML = `<b>${n}회</b> 추가돼요 (${fmtShort(r.dates[0][0])} ~ ${fmtShort(r.dates[n - 1][0])})${rep.freq === 'monthly' ? `<div class="muted" style="margin-top:4px">${r.dates.map(([s1]) => fmtShort(s1)).join(', ')}</div>` : ''}`;
     } catch (e) { n = 0; q('[data-xinfo]').innerHTML = `<span style="color:var(--danger)">${esc(e.message)}</span>`; }
     q('[data-save]').disabled = !n;
   };
   q('[name=xFreq]').onchange = (e) => { rep.freq = e.target.value; paint(); };
-  q('[name=xUntil]').onchange = paint; q('[name=xOff]').onchange = paint;
+  q('[name=xUntil]').onchange = paint; q('[name=xOff]').onchange = paint; q('[name=xDay]').onchange = paint;
   m.querySelectorAll('[data-xd]').forEach((b) => (b.onclick = () => {
     const d = +b.dataset.xd;
     rep.days = rep.days.includes(d) ? rep.days.filter((x) => x !== d) : rep.days.concat([d]);
     paint();
   }));
   m.querySelectorAll('[data-xm]').forEach((b) => (b.onclick = () => {
-    const d = parse(last.startDate); d.setMonth(d.getMonth() + +b.dataset.xm);
-    q('[name=xUntil]').value = ymd(d); paint();
+    q('[name=xUntil]').value = untilAfter(+b.dataset.xm); paint();
   }));
   paint();
-  q('[data-save]').onclick = () => n && runTasks(api('extendTaskSeries', id, { freq: rep.freq, days: rep.days, until: rep.until, offDay: rep.offDay }), `반복 업무 ${n}회를 이어서 등록했습니다.`);
+  q('[data-save]').onclick = () => n && runTasks(api('extendTaskSeries', id, { freq: rep.freq, days: rep.days, until: rep.until, offDay: rep.offDay, day: rep.day }), `반복 업무 ${n}회를 이어서 등록했습니다.`);
 }
 
 /* ---------- 중요 일정 (등록·수정은 PM, 보기는 전체) ---------- */
@@ -5511,6 +5555,9 @@ const GUIDE = [
   ] },
 ];
 const UPDATES = [
+  { d: '2026-12-24', items: [
+    { x: '매월 반복 업무를 연장할 때 날짜가 어긋나던 문제를 고쳤어요. 휴일 때문에 옮겨진 날짜가 아니라 원래 날짜(예: 매월 13일)를 기준으로 이어지고, 연장 창에서 [매월 기준일]을 직접 고르고 만들어질 날짜를 미리 볼 수 있어요.' },
+  ] },
   { d: '2026-12-21', items: [
     { x: '[과제] 과제 화면에 [간트 차트]를 추가했어요. 날짜 위에 단계 · 작업 막대로 보이고(진한 부분 = 진척률, 파란 선 = 오늘, 점선 = 오픈), 일 · 주 · 월 단위로 바꿀 수 있어요. 현업 공유 화면에도 단계 일정표가 보여요.' },
     { x: '새 메뉴 [과제]: 과제를 WBS(과제 → 단계 → 작업)로 관리해요. 작업마다 담당자 · 기간 · 진척률이 있고, 단계와 과제 진척률은 자동으로 계산돼요. 내가 맡은 작업은 [내 일정] 맨 위 [내 작업]에서 진척률을 입력해요.' },
