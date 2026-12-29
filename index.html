@@ -537,6 +537,10 @@
     input[type=checkbox], input[type=radio], .field input[type=checkbox], .field input[type=radio], .todo-edit input[type=checkbox], .todo-row input[type=checkbox] { width: 20px; height: 20px; }
   }
   .pj .title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+  .hand-list { border: 1px solid var(--border); border-radius: 10px; padding: 2px 12px; font-size: 14px; max-height: 210px; overflow: auto; }
+  .hand-list > div { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; }
+  .hand-list > div + div { border-top: 1px solid var(--border); }
+  .hand-list .muted { white-space: nowrap; font-size: 13px; }
   .pj-st.todo { background: var(--surface-2); color: var(--muted); }
   .pj-st.doing { background: var(--primary-weak); color: var(--primary); }
   .pj-st.warn { background: var(--warn-weak); color: var(--warn); }
@@ -996,8 +1000,11 @@ const Mock = (() => {
   const need = (cond, msg) => { if (!cond) throw new Error(msg); };
   const nameOf = (e) => (db.users.find((u) => u.email === e) || { name: e }).name;
   const tokenOf = (u) => 'mock.' + u.email + '.' + u.password;
+  const gone = (x) => !!x.lastDay && x.lastDay < todayStr(); // 전담반 제외 (서버 isOut_)
+  const act = () => db.users.filter((x) => !gone(x));
+  const nowLeaves = () => db.leaves.filter((l) => { const x = db.users.find((y) => y.email === l.email); return !x || !gone(x) || l.startDate <= x.lastDay; });
   const auth = (token, quiet) => {
-    const u = db.users.find((x) => tokenOf(x) === token);
+    const u = act().find((x) => tokenOf(x) === token);
     if (!u && !quiet) throw new Error('AUTH:로그인이 만료되었습니다. 다시 로그인하세요.');
     return u || null;
   };
@@ -1006,7 +1013,7 @@ const Mock = (() => {
   const log = (u, kind, action, owner, summary) => { db.history = (db.history || []).concat([{ id: 'H' + Date.now() + Math.random(), at: new Date().toISOString(), actor: u.email, kind, action, owner: owner || '', summary }]); };
   const push = (u, emails, text, go) => {
     db.news = db.news || {};
-    [...new Set(emails)].filter((e) => e && e !== u.email && db.users.some((x) => x.email === e)).forEach((e) => {
+    [...new Set(emails)].filter((e) => e && e !== u.email && act().some((x) => x.email === e)).forEach((e) => {
       const n = (db.news[e] = db.news[e] || { seenAt: '', items: [] });
       n.items = [{ at: new Date().toISOString(), text, go: go || '' }].concat(n.items).slice(0, 20);
     });
@@ -1033,7 +1040,7 @@ const Mock = (() => {
     }
     if (old && old.endDate >= today && old.visibility !== 'private') push(u, before.filter((e) => !after.includes(e)), now ? `업무 담당에서 빠졌어요: ${old.title}` : `업무 삭제: ${old.title} · ${fmtRange(old)}`, 'tab:work');
   };
-  const defs = (u) => (u.defaultSubs || []).filter((e) => db.users.some((x) => x.email === e));
+  const defs = (u) => (u.defaultSubs || []).filter((e) => act().some((x) => x.email === e));
   const checkDefs = (subs, owner) => {
     subs = [...new Set((subs || []).filter(Boolean))];
     need(subs.length <= MAX_SUBS, `기본 대직자는 최대 ${MAX_SUBS}명까지 지정할 수 있습니다.`);
@@ -1070,15 +1077,16 @@ const Mock = (() => {
     const brief = (l) => u.role === 'member' && !u.viewAll && !mine(l);
     return {
       me: { email: u.email, name: u.name, role: u.role, part: u.part, mustChange: u.mustChange, defaultSubs: defs(u), viewAll: !!u.viewAll, annual: u.annual || {}, ds: !!u.ds, navOrder: u.navOrder || [] },
-      users: db.users.map((x) => (pm ? { email: x.email, name: x.name, role: x.role, part: x.part, defaultSubs: defs(x), viewAll: !!x.viewAll, annual: x.annual || {}, ds: !!x.ds, vendor: (((db.profiles || {})[x.email] || {}).fields || {}).업체명 || (x.ds ? 'DS' : '') }
+      outs: db.users.filter(gone).map((x) => (pm ? { email: x.email, name: x.name, role: x.role, part: x.part, annual: x.annual || {}, ds: !!x.ds, vendor: (((db.profiles || {})[x.email] || {}).fields || {}).업체명 || (x.ds ? 'DS' : ''), lastDay: x.lastDay } : { email: x.email, name: x.name, part: x.part })),
+      users: act().map((x) => (pm ? { email: x.email, name: x.name, role: x.role, part: x.part, defaultSubs: defs(x), viewAll: !!x.viewAll, annual: x.annual || {}, ds: !!x.ds, vendor: (((db.profiles || {})[x.email] || {}).fields || {}).업체명 || (x.ds ? 'DS' : ''), lastDay: x.lastDay || '' }
         : u.role === 'member' && u.viewAll && !x.ds
           ? { email: x.email, name: x.name, part: x.part, usage: true, annual: Object.fromEntries(Object.entries(x.annual || {}).map(([y, k]) => [y, typeof k === 'object'
             ? (({ 내역, ...rest }) => ({ ...rest, ...Object.fromEntries(GRANT_KINDS.filter((g) => (내역 || []).some((x2) => x2.kind === g)).map((g) => [g, 내역.filter((x2) => x2.kind === g).reduce((s2, x2) => s2 + x2.days, 0)])) }))(k) : k])) }
           : { email: x.email, name: x.name, part: x.part })),
-      leaves: db.leaves.filter(visible).map((l) => (brief(l) ? { ...l, memo: '', conflicts: [], conflictDays: [] } : { ...l, conflicts: conflictsOf(l), conflictDays: conflictDaysOf(l) })),
+      leaves: nowLeaves().filter(visible).map((l) => (brief(l) ? { ...l, memo: '', conflicts: [], conflictDays: [] } : { ...l, conflicts: conflictsOf(l), conflictDays: conflictDaysOf(l) })),
       holidays: db.holidays,
       events: (db.events || []).map((e) => ({ ...e, drawId: lastDrawId('event', e.id) })),
-      designatedBy: [...new Set(db.leaves.filter((l) => l.substitutes.includes(u.email) && l.endDate >= todayStr()).map((l) => nameOf(l.email)))].sort(),
+      designatedBy: [...new Set(nowLeaves().filter((l) => l.substitutes.includes(u.email) && l.endDate >= todayStr()).map((l) => nameOf(l.email)))].sort(),
       news: newsOf(u),
       reqPending: Mock._reqState ? Mock._reqState(u).pending : 0,
       myNotes: (db.notes || []).filter((x) => x.email === u.email && x.shared).map((x) => ({ id: x.id, date: x.date, kind: x.kind, title: x.title, body: x.body })).sort((a, b) => (a.date < b.date ? 1 : -1)),
@@ -1098,7 +1106,7 @@ const Mock = (() => {
   };
   const dupOf = (l) => db.leaves.find((x) => x.id !== l.id && x.email === l.email && overlaps(x, l));
   const crowdedOf = (l) => { // 서버 crowdedDays_와 같은 규칙 (안내용)
-    const people = db.users.filter((u) => !isTester(u));
+    const people = act().filter((u) => !isTester(u));
     const testers = new Set(db.users.filter(isTester).map((u) => u.email));
     if (!people.length || testers.has(l.email) || l.endDate < todayStr()) return [];
     const min = Math.ceil((people.length * CROWD_PERCENT) / 100);
@@ -1136,6 +1144,7 @@ const Mock = (() => {
     login(email, pw, remember) {
       const u = db.users.find((x) => x.email === String(email).trim().toLowerCase());
       need(u && u.password === pw, '이메일 또는 비밀번호가 올바르지 않습니다.');
+      need(!gone(u), '전담반에서 제외된 계정이라 로그인할 수 없습니다. PM에게 문의하세요.');
       log(u, 'login', '로그인', u.email, remember ? '로그인 유지' : '');
       return result(u, { token: tokenOf(u) });
     },
@@ -1229,6 +1238,28 @@ const Mock = (() => {
       });
       return result(a, { created, errors, appUrl: PREVIEW_URL });
     },
+    setMemberOut(token, email, lastDay) { // 전담반 제외 · 다시 합류 (서버와 같은 규칙)
+      const a = admin(token); const u = db.users.find((x) => x.email === email); need(u, '팀원을 찾을 수 없습니다.');
+      need(email !== a.email, '본인은 제외할 수 없습니다. 다른 PM에게 요청하세요.');
+      const was = gone(u); u.lastDay = lastDay || '';
+      log(a, 'user', lastDay ? '전담반 제외' : was ? '다시 합류' : '제외 취소', email, `${u.name}${lastDay ? ' · 마지막 근무일 ' + lastDay : ''}`);
+      return result(a);
+    },
+    getMemberHandoff(token, email, lastDay) {
+      admin(token);
+      const seen = {}, tasks = [];
+      db.tasks.filter((t) => t.assignees.includes(email) && t.endDate > lastDay && t.status !== '완료' && t.visibility !== 'private').sort((x, y) => (x.startDate < y.startDate ? -1 : 1)).forEach((t) => {
+        if (t.series && seen[t.series]) { seen[t.series].count++; return; }
+        const x = { title: t.title, part: t.part, startDate: t.startDate, endDate: t.endDate, count: 1 };
+        if (t.series) seen[t.series] = x;
+        tasks.push(x);
+      });
+      const wbs = [];
+      this.getProjects(token).projects.forEach((p) => p.phases.forEach((ph) => ph.tasks.forEach((t) => { if (t.who.includes(email) && t.progress < 100) wbs.push({ project: p.title, phase: ph.name, name: t.name, end: t.end }); })));
+      return { tasks, wbs, events: (db.events || []).filter((e) => e.endDate > lastDay && (e.assignees || []).includes(email)).map((e) => ({ title: e.title, startDate: e.startDate, endDate: e.endDate })),
+        subs: db.leaves.filter((l) => l.substitutes.includes(email) && l.startDate > lastDay).map((l) => ({ name: nameOf(l.email), startDate: l.startDate, endDate: l.endDate })),
+        ownLeaves: db.leaves.filter((l) => l.email === email && l.startDate > lastDay).length };
+    },
     deleteUser(token, email) {
       const a = admin(token); need(email !== a.email, '본인 계정은 삭제할 수 없습니다.');
       const gone = db.users.find((u) => u.email === email);
@@ -1250,8 +1281,8 @@ const Mock = (() => {
     // 요청함 (서버 Code.gs requestsState_ · submitResponse 등과 같은 규칙)
     _reqTargets(r) {
       const t = r.targets || { mode: 'all' };
-      const list = t.mode === 'people' ? (t.emails || []).filter((e) => db.users.some((u) => u.email === e))
-        : db.users.filter((u) => !isTester(u) && (t.mode !== 'parts' || (t.parts || []).includes(u.part || (u.role === 'pm' ? 'PM' : '')))).map((u) => u.email);
+      const list = t.mode === 'people' ? (t.emails || []).filter((e) => act().some((u) => u.email === e))
+        : act().filter((u) => !isTester(u) && (t.mode !== 'parts' || (t.parts || []).includes(u.part || (u.role === 'pm' ? 'PM' : '')))).map((u) => u.email);
       return t.mode === 'all' ? list.filter((e) => e !== r.createdBy) : list;
     },
     _reqOpen: (r) => r.status !== 'closed' && todayStr() <= r.deadline,
@@ -1685,7 +1716,7 @@ const Mock = (() => {
       const prev = db.draws.filter((d) => d.kind === i.kind && d.targetId === row.id).sort((a, b) => b.round - a.round)[0];
       const fixed = row.assignees.filter((e) => !(prev && prev.picked.includes(e)));
       const p = i.pool || {}, pt = (x) => x.part || (x.role === 'pm' ? 'PM' : '');
-      const pool = p.mode === 'people' ? (p.emails || []) : db.users.filter((x) => !isTester(x) && (p.mode === 'ds' ? !!x.ds : p.mode === 'parts' ? (p.parts || []).includes(pt(x)) : true)).map((x) => x.email);
+      const pool = p.mode === 'people' ? (p.emails || []) : act().filter((x) => !isTester(x) && (p.mode === 'ds' ? !!x.ds : p.mode === 'parts' ? (p.parts || []).includes(pt(x)) : true)).map((x) => x.email);
       const cands = pool.filter((e) => !fixed.includes(e));
       need(cands.length, '후보가 없습니다. 후보를 다시 고르세요.');
       const excluded = [], ex = (e, why) => { if (cands.includes(e) && !excluded.some((x) => x.email === e)) excluded.push({ email: e, why }); };
@@ -1979,8 +2010,14 @@ const canSeeAll = () => isAdmin() || isPL() || !!(S && S.me.viewAll); // 전체 
 const canSeeTeam = () => canSeeAll() || !!(S && S.me.part); // 다른 사람 일정도 받는 권한 (파트원은 같은 파트)
 const roleLabel = (u, noViewAll) => (u.role === 'pm' ? 'PM' : u.role === 'pl' ? `${u.part} PL` : `${u.part || ''} 파트원`.trim())
   + (u.viewAll && u.role === 'member' && !noViewAll ? ' · 전체조회' : ''); // 팀원 관리 목록은 체크로 보여서 생략
-const nameOf = (email) => { const u = S.users.find((x) => x.email === email); return u ? u.name : email; };
-const partOf = (email) => (S.users.find((x) => x.email === email) || {}).part || '';
+// S.users = 근무 중인 사람 (선택 · 총원), S.outs = 전담반에서 제외된 사람 (지난 기록의 이름 표시용)
+const outs = () => S.outs || [];
+const isOut = (email) => outs().some((u) => u.email === email);
+const anyUser = (email) => S.users.find((x) => x.email === email) || outs().find((x) => x.email === email);
+const nameOf = (email) => { const u = anyUser(email); return u ? u.name + (isOut(email) ? ' (제외)' : '') : email; };
+const partOf = (email) => (anyUser(email) || {}).part || '';
+/** 제외된 팀원 보기 · 숨기기 버튼 (PM, 제외된 사람이 있을 때만) */
+const outsToggle = () => (isAdmin() && outs().length ? `<button class="btn sm" data-act="showOuts">${ui.showOuts ? '제외된 팀원 숨기기' : `제외된 팀원 보기 (${outs().length})`}</button>` : '');
 /** 전체 조회 권한자가 파트 필터를 고르면 그 파트 일정만 */
 const scoped = () => (canSeeAll() && ui.part ? S.leaves.filter((l) => partOf(l.email) === ui.part) : S.leaves);
 // 본인은 지나지 않은 일정만, PM은 지난 일정까지 수정·삭제
@@ -2082,7 +2119,7 @@ function annualAfter(p, ex) {
   if (!counts(p) || !p.startDate) return null;
   const year = p.startDate.slice(0, 4);
   const owner = p.email || S.me.email;
-  const map = owner === S.me.email ? S.me.annual : (S.users.find((u) => u.email === owner) || {}).annual;
+  const map = owner === S.me.email ? S.me.annual : (anyUser(owner) || {}).annual;
   const an = annualOf(owner, map, year);
   if (an.granted === null) return null;
   const back = ex && counts(ex) && ex.email === owner && ex.startDate.startsWith(year) ? workdays(ex) : 0;
@@ -2810,7 +2847,7 @@ function openTaskForm(id, date, copyId) {
   const d0 = date || todayStr();
   const mine = !ex || ex.createdBy === S.me.email; // '나만 보기'는 등록한 사람만 설정 가능
   const f = ex ? Object.assign({}, ex, { assignees: ex.assignees.slice() })
-    : src ? Object.assign({}, src, { id: '', status: '예정', series: '', part: isAdmin() ? src.part : myPart, assignees: src.assignees.slice() })
+    : src ? Object.assign({}, src, { id: '', status: '예정', series: '', part: isAdmin() ? src.part : myPart, assignees: src.assignees.filter((e) => !isOut(e)) })
     : { id: '', part: isAdmin() ? ui.workPart || myPart || 'PM' : myPart, title: '', category: '개발', startDate: d0, endDate: d0, time: '', assignees: [S.me.email], status: '예정', visibility: 'all', memo: '' };
   const m = openModal(`
     <header><h3>${ex ? '업무 일정 수정' : src ? '업무 일정 복사' : '업무 일정 등록'}</h3><button class="btn ghost sm" data-close>닫기</button></header>
@@ -3710,7 +3747,8 @@ function viewAll() {
   // 휴가 사용 현황(개수)은 PM 전체, PL은 자기 파트만, '전체 일정 조회' 권한자는 DS직원이 아닌 사람만 (서버가 usage 표시)
   const extOnly = !isAdmin() && !isPL() && !!S.me.viewAll;
   const usagePart = isAdmin() ? part : isPL() ? S.me.part : extOnly ? part || '' : null;
-  const usagePeople = usagePart === null ? [] : S.users.filter((u) => (!usagePart || u.part === usagePart) && (!extOnly || u.usage));
+  const usagePeople = usagePart === null ? [] : S.users.filter((u) => (!usagePart || u.part === usagePart) && (!extOnly || u.usage))
+    .concat(isAdmin() && ui.showOuts ? outs().filter((u) => !usagePart || u.part === usagePart) : []);
   const showAnnual = isAdmin() || extOnly;
   const people = S.users.filter((u) => !part || u.part === part);
   let list = scoped().slice();
@@ -3726,7 +3764,7 @@ function viewAll() {
   if (personAll) {
     const coming = list.filter((l) => l.endDate >= today);
     const past = list.filter((l) => l.endDate < today).reverse();
-    const pu = S.users.find((u) => u.email === f.member) || { email: f.member, name: nameOf(f.member) };
+    const pu = anyUser(f.member) || { email: f.member, name: nameOf(f.member) };
     const an = annualOf(f.member, pu.annual || (f.member === S.me.email ? S.me.annual : null), year);
     personHtml = `<div class="infobox" style="margin:0 0 12px"><b>${esc(pu.name)}</b> · ${year}년 연차 사용 ${an.used}일 (예정 포함)${an.granted !== null ? ` · 부여 ${an.granted}일 <span class="muted small">(${esc(annualBreak(an))})</span> · <b>남은 휴가 ${an.left}일</b>` : ''}
       <span class="muted small"> · 지난 일정 포함 전체 ${list.length}건</span>${an.granted !== null ? grantsHtml(an) : ''}</div>
@@ -3749,7 +3787,7 @@ function viewAll() {
     if (x === null || y === null) return x === y ? a.name.localeCompare(b.name) : x === null ? 1 : -1; // 입력 안 한 사람(-)은 항상 아래
     return (us.dir === 'asc' ? x - y : y - x) || a.name.localeCompare(b.name);
   });
-  const rows = usage.map(({ u, an, annual, half, total, edu, etc }) => `<tr><td><span class="plink" data-act="pickMember" data-v="${esc(u.email)}" title="${esc(u.name)}님 일정 전체 보기">${esc(u.name)}</span>${isAdmin() && u.part ? ` <span class="muted small">${esc(u.part)}</span>` : ''}</td>
+  const rows = usage.map(({ u, an, annual, half, total, edu, etc }) => `<tr><td><span class="plink" data-act="pickMember" data-v="${esc(u.email)}" title="${esc(u.name)}님 일정 전체 보기">${esc(nameOf(u.email))}</span>${isAdmin() && u.part ? ` <span class="muted small">${esc(u.part)}</span>` : ''}</td>
       <td class="num">${annual}</td>
       <td class="num">${half}</td>
       <td class="num"><b>${total}</b></td>
@@ -3763,7 +3801,7 @@ function viewAll() {
   const usageView = hasUsage && ui.allView === 'usage';
   const switchHtml = hasUsage ? `<div class="seg" style="margin-bottom:10px"><button class="${usageView ? '' : 'on'}" data-act="allView" data-v="list">일정 목록</button><button class="${usageView ? 'on' : ''}" data-act="allView" data-v="usage">휴가 현황</button></div>` : '';
   const usageHtml = !hasUsage ? '' : `<div class="section-title" style="margin-top:4px"><span><select data-act="usageYear" aria-label="사용 현황 연도" style="width:auto;padding:2px 6px;font-weight:600">${[thisYear - 1, thisYear, thisYear + 1].map((y) => `<option value="${y}" ${String(y) === year ? 'selected' : ''}>${y}년</option>`).join('')}</select> ${usagePart ? esc(usagePart) + ' 파트 ' : extOnly ? '휴가 ' : '팀원별 '}사용 현황 <span class="muted small">(주말·공휴일 제외 일수, 예정 포함 · 이름을 누르면 그 사람 일정 전체)</span></span>
-      ${isAdmin() ? `<span style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn sm" data-act="annualForm" data-v="${year}">휴가 일수 입력</button><button class="btn sm" data-act="annualFill" data-v="${year}">외부직원 자동 채우기</button></span>` : ''}</div>
+      ${isAdmin() ? `<span style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn sm" data-act="annualForm" data-v="${year}">휴가 일수 입력</button><button class="btn sm" data-act="annualFill" data-v="${year}">외부직원 자동 채우기</button>${outsToggle()}</span>` : ''}</div>
     <div class="card table-wrap"><table>
       <thead><tr>${th('name', '이름', false)}${th('annual', '연차')}${th('half', '반차·반반차')}${th('total', '연차 합계')}${th('edu', '연수/교육')}${th('etc', '기타')}${showAnnual ? th('granted', '부여 합계') + th('left', '남은 휴가') : ''}</tr></thead>
       <tbody>${rows || `<tr><td colspan="8" class="muted">${extOnly ? 'DS직원이 아닌 직원이 없습니다.' : '직원이 없습니다.'}</td></tr>`}</tbody></table></div>`;
@@ -3777,7 +3815,7 @@ function viewAll() {
       <input type="search" class="people-search" data-act="psearch" list="people-dl" placeholder="이름 검색" aria-label="이름으로 사람 찾기" autocomplete="off">
       <datalist id="people-dl">${people.map((u) => `<option value="${esc(personLabel(u, people))}"></option>`).join('')}</datalist>
       <select data-act="filter" data-k="member"><option value="">${part ? esc(part) + ' 전체' : '전체 팀원'}</option>
-        ${people.map((u) => `<option value="${esc(u.email)}" ${f.member === u.email ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select>
+        ${people.map((u) => `<option value="${esc(u.email)}" ${f.member === u.email ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}${isAdmin() && outs().length ? `<optgroup label="제외된 팀원">${outs().filter((u) => !part || u.part === part).map((u) => `<option value="${esc(u.email)}" ${f.member === u.email ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</optgroup>` : ''}</select>
       <select data-act="filter" data-k="month" aria-label="월 선택"><option value="">월 선택</option>${filterMonths(f.month).map((m) => `<option value="${m}" ${f.month === m ? 'selected' : ''}>${Number(m.slice(0, 4))}년 ${Number(m.slice(5))}월</option>`).join('')}</select>
       ${f.month ? `<button class="btn sm ghost" data-act="clearMonth">${f.member ? '전체 기간 보기' : '예정 일정 보기'}</button>` : `<span class="muted small">${f.member ? '지난 일정 포함 전체 표시 중' : '예정된 일정 표시 중 · 사람을 고르면 지난 일정까지 보여요'}</span>`}
       <label class="toggle"><input type="checkbox" data-act="filter" data-k="warnOnly" ${f.warnOnly ? 'checked' : ''}> 겹침 경고만</label>
@@ -4557,7 +4595,7 @@ const renewKey = (y) => `재계약 ${y}`;
 const DS_VENDOR = 'DS';
 const vendorOf = (email, fields) => {
   const f = fields || (((N.d && N.d.profiles[email]) || {}).fields || {});
-  return f.업체명 || ((S.users.find((u) => u.email === email) || {}).ds ? DS_VENDOR : '');
+  return f.업체명 || ((anyUser(email) || {}).ds ? DS_VENDOR : '');
 };
 const RENEW_CLS = { 재계약: 'rn-yes', 미정: 'rn-maybe', 종료: 'rn-no' };
 const renewBadge = (v) => (v ? `<span class="badge ${RENEW_CLS[v] || ''}">${esc(v)}</span>` : '');
@@ -4609,7 +4647,7 @@ function noteHead(active) {
 }
 function viewNotePeople() {
   const d = N.d, q = N.q.toLowerCase();
-  const people = earlyPeople().map((u) => {
+  const people = earlyPeople().concat(ui.showOuts ? outs() : []).map((u) => {
     const ns = d.notes.filter((n) => n.email === u.email);
     const meet = ns.filter((n) => n.kind === '면담');
     return { u, n: ns.length, last: meet.length ? meet[0].date : '', todo: ns.reduce((a, n) => a + n.todos.filter((t) => !t.done).length, 0) };
@@ -4639,12 +4677,12 @@ function viewNotePeople() {
     <div class="card early-list">${list.length ? '' : '<div class="empty">조건에 맞는 직원이 없어요.</div>'}${list.map(({ u, n, last, todo }) => {
       const stale = !last || daysAgo(last) > d.staleDays;
       return `<div class="er note-row" data-act="notePerson" data-v="${esc(u.email)}">
-        <div class="er-name">${esc(u.name)} <span class="muted small">${esc(drawPart(u))}</span>${vendorOf(u.email) ? `<div class="small muted" style="font-weight:400">${esc(vendorOf(u.email))}</div>` : ''}</div>
+        <div class="er-name">${esc(nameOf(u.email))} <span class="muted small">${esc(drawPart(u))}</span>${vendorOf(u.email) ? `<div class="small muted" style="font-weight:400">${esc(vendorOf(u.email))}</div>` : ''}</div>
         <div class="er-uses small">${renewBadge(pfOf(u.email)[rk])} ${last ? `마지막 면담 ${esc(fmtShort(last))} <span class="muted">(${daysAgo(last)}일 전)</span>` : '<span class="muted">면담 기록 없음</span>'}${stale ? ' <span class="badge overdue">면담 챙기기</span>' : ''}</div>
         <div class="small muted" style="white-space:nowrap">기록 ${n}${todo ? ` · <b style="color:var(--danger)">할 일 ${todo}</b>` : ''}</div>
       </div>`;
     }).join('')}</div>
-    <div class="muted small" style="margin:6px 2px 0">'면담 챙기기'는 면담 기록이 없거나 마지막 면담이 ${d.staleDays}일 넘은 사람이에요.</div>`}`;
+    <div class="muted small" style="margin:6px 2px 0">'면담 챙기기'는 면담 기록이 없거나 마지막 면담이 ${d.staleDays}일 넘은 사람이에요.</div>${outsToggle()}`}`;
 }
 function viewNoteTodos() {
   const rows = [];
@@ -4657,14 +4695,14 @@ function viewNoteTodos() {
     <div class="muted small" style="margin:6px 2px 0">기한이 내일까지인 할 일은 메뉴에 숫자로 알려드려요.</div>`;
 }
 function viewNotePerson(email) {
-  const d = N.d, u = S.users.find((x) => x.email === email);
+  const d = N.d, u = anyUser(email);
   if (!u) { N.person = ''; return viewNotePeople(); }
   const pf = d.profiles[email] || { fields: {}, memo: '' };
   const all = d.notes.filter((n) => n.email === email);
   const list = N.kindF ? all.filter((n) => n.kind === N.kindF) : all;
   const extra = Object.keys(pf.fields || {}).filter((k) => !d.fields.includes(k) && k !== '업체명' && k !== CONTRACT_KEY && !/^재계약 \d{4}$/.test(k)); // 항목에서 뺐지만 값이 남은 것
   return `
-    <div class="section-title" style="margin-top:4px"><span><button class="btn sm ghost" data-act="noteBack">‹ 목록</button> <b style="font-size:17px">${esc(u.name)}</b> <span class="muted small">${esc(drawPart(u))}</span></span>
+    <div class="section-title" style="margin-top:4px"><span><button class="btn sm ghost" data-act="noteBack">‹ 목록</button> <b style="font-size:17px">${esc(nameOf(email))}</b> <span class="muted small">${esc(drawPart(u))}</span></span>
       <span style="display:flex;gap:6px"><button class="btn" data-act="noteCsv" data-v="${esc(email)}" ${all.length ? '' : 'disabled'}>CSV</button><button class="btn primary" data-act="noteNew" data-v="${esc(email)}">+ 기록</button></span></div>
     <div class="card profile-card"><div class="pc-head"><b>기본 정보</b>${pf.updatedAt ? ` <span class="muted small">${esc(agoText(pf.updatedAt))} 수정</span>` : ''}<button class="btn sm" data-act="noteProfile" data-v="${esc(email)}" style="margin-left:auto">수정</button></div>
       <dl class="pc-grid"><dt>업체명</dt><dd>${vendorOf(email) ? `<b>${esc(vendorOf(email))}</b>${!(pf.fields || {}).업체명 ? ' <span class="muted small">(DS직원)</span>' : ''}` : '<span class="muted">—</span>'}</dd>
@@ -4685,7 +4723,7 @@ function openNoteForm(id, preset) {
   const ex = id ? d.notes.find((x) => x.id === id) : null;
   const p = preset || {};
   const f = ex ? { ...ex, todos: ex.todos.map((t) => ({ ...t })) } : { email: p.email || '', date: p.date || todayStr(), kind: p.kind || '면담', title: p.title || '', body: '', todos: [], shared: false, taskId: p.taskId || '' };
-  const people = earlyPeople();
+  const people = earlyPeople().concat(isOut(f.email) ? [anyUser(f.email)] : []);
   const m = openModal(`<header><h3>${ex ? '기록 수정' : '직원 노트 기록'}</h3><button class="btn ghost sm" data-close>닫기</button></header>
     <div class="content">
       <div class="row2">
@@ -4799,7 +4837,7 @@ function viewEarly() {
   }
   // 한 달씩 보기 (세로 목록) + 오른쪽에 올해 12개월을 작은 점으로
   const ym = E.ym, y = ym.slice(0, 4), today = todayStr(), thisYm = today.slice(0, 7);
-  const people = earlyScope();
+  const people = earlyScope().concat(outs().filter((u) => E.items.some((x) => x.email === u.email && x.date.slice(0, 7) === ym))); // 제외된 사람은 그 달 기록이 있을 때만
   const used = {}; // '이메일|연-월' → 그 달 기록들 (일반 + 특별 사용)
   E.items.slice().sort((a, b) => (a.date < b.date ? -1 : 1)).forEach((x) => { const k = x.email + '|' + x.date.slice(0, 7); used[k] = (used[k] || []).concat([x]); });
   const months = Array.from({ length: 12 }, (_, i) => `${y}-${String(i + 1).padStart(2, '0')}`);
@@ -4822,9 +4860,9 @@ function viewEarly() {
       const n = months.reduce((a, m) => a + (used[u.email + '|' + m] || []).length, 0);
       const isToday = xs.some((x) => x.date === today);
       return `<div class="er${isToday ? ' today' : ''}">
-        <div class="er-name">${esc(u.name)} <span class="muted small">${esc(drawPart(u))}</span></div>
+        <div class="er-name">${esc(nameOf(u.email))} <span class="muted small">${esc(drawPart(u))}</span></div>
         <div class="er-uses">${xs.length ? '' : '<span class="muted">—</span>'}${xs.map((x) => `<button class="early-chip ${x.special ? 'sp' : ''}${x.date === today ? ' today' : ''}" data-act="earlyEdit" data-v="${x.id}" title="${x.special ? '특별 사용' : '사용'}${x.memo ? ' · ' + esc(x.memo) : ''}">${x.date === today ? '오늘 ' : ''}${Number(x.date.slice(8))}일${x.special ? '★' : ''}</button>`).join('')
-          + (normalN(u.email, ym) < limit ? `<button class="early-add" data-act="earlyNew" data-v="${esc(u.email)}|${ym}">+ 기록</button>`
+          + (isOut(u.email) ? '' : normalN(u.email, ym) < limit ? `<button class="early-add" data-act="earlyNew" data-v="${esc(u.email)}|${ym}">+ 기록</button>`
           : isAdmin() ? `<button class="early-add sm" data-act="earlyNew" data-v="${esc(u.email)}|${ym}|sp" title="특별 사용 추가" aria-label="${esc(u.name)} 특별 사용 추가">+</button>` : '')}</div>
         <div class="er-year">${months.map((m) => { const ms = used[u.email + '|' + m] || []; return `<button class="edot-b" data-act="earlyMonth" data-v="${m}" title="${Number(m.slice(5))}월${ms.length ? ' · ' + ms.map((x) => Number(x.date.slice(8)) + '일' + (x.special ? '★' : '')).join(', ') : ''}" aria-label="${Number(m.slice(5))}월 보기"><i class="edot ${ms.length ? 'on' : ''} ${ms.length && ms.length < earlyLimit(m) ? 'half' : ''} ${ms.some((x) => x.special) ? 'sp' : ''} ${m === ym ? 'cur' : ''}"></i></button>`; }).join('')}<span class="er-n">${n}회</span></div>
       </div>`;
@@ -4841,7 +4879,7 @@ function openEarlyForm(id, preset) {
   const [pEmail, pYm, pSp] = (preset || '').split('|');
   const today = todayStr();
   const d0 = ex ? ex.date : pYm ? (today.slice(0, 7) === pYm ? today : pYm + '-01') : today;
-  const people = earlyScope();
+  const people = earlyScope().concat(ex && isOut(ex.email) ? [anyUser(ex.email)] : []);
   const spOk = isAdmin(); // 특별 사용은 PM만 (PL은 보기만)
   const ro = !!(ex && ex.special && !spOk);
   const m = openModal(`<header><h3>${ro ? '조기퇴근권 특별 사용' : ex ? '조기퇴근권 기록 수정' : '조기퇴근권 사용 기록'}</h3><button class="btn ghost sm" data-close>닫기</button></header>
@@ -5234,7 +5272,7 @@ function viewHistory() {
   const head = `<div class="section-title" style="margin-top:0"><span>변경 이력 <span class="muted small">최근 90일</span></span>
     <button class="btn sm" data-act="reloadHistory">새로 불러오기</button></div>`;
   if (!HX.loaded) return head + `<div class="card empty">${HX.error ? esc(HX.error) : '불러오는 중…'}</div>`;
-  const people = S.users.slice().sort((a, b) => a.name.localeCompare(b.name));
+  const people = S.users.concat(outs()).sort((a, b) => a.name.localeCompare(b.name));
   let list = HX.items;
   if (HX.kind) list = list.filter((h) => h.kind === HX.kind);
   else if (HX.noLogin) list = list.filter((h) => h.kind !== 'login');
@@ -5270,14 +5308,23 @@ function viewMembers() {
     .filter(([, list]) => list.length);
   const row = (u) => `
       <div class="card item"><div class="body">
-        <div class="title">${esc(u.name)} <span class="badge ${u.role !== 'member' ? 'admin' : ''}">${esc(roleLabel(u, true))}</span>${u.vendor ? ` <span class="badge vendor-badge" title="업체명 (직원 노트에서 수정)">${esc(u.vendor)}</span>` : ''}${u.email === S.me.email ? '<span class="muted small">(나)</span>' : ''}</div>
+        <div class="title">${esc(u.name)} <span class="badge ${u.role !== 'member' ? 'admin' : ''}">${esc(roleLabel(u, true))}</span>${u.vendor ? ` <span class="badge vendor-badge" title="업체명 (직원 노트에서 수정)">${esc(u.vendor)}</span>` : ''}${u.email === S.me.email ? '<span class="muted small">(나)</span>' : ''}${u.lastDay ? ` <span class="badge overdue">${esc(fmtShort(u.lastDay))}까지 근무</span>` : ''}</div>
         <div class="meta">${esc(u.email)}${u.defaultSubs && u.defaultSubs.length ? ` · 기본 대직자 ${u.defaultSubs.map((e) => esc(nameOf(e))).join(', ')}` : ''}</div></div>
         <div class="actions"><label class="toggle ds-toggle" title="DS직원 (상단 식권 승인 버튼 사용)"><input type="checkbox" data-act="dsToggle" data-v="${esc(u.email)}" ${u.ds ? 'checked' : ''}> DS직원</label>
         ${u.role === 'member' ? `<label class="toggle ds-toggle" title="전체 일정 조회 (파트원도 전체 일정 · 휴가 사용 현황을 볼 수 있음)"><input type="checkbox" data-act="viewAllToggle" data-v="${esc(u.email)}" ${u.viewAll ? 'checked' : ''}> 전체조회</label>` : ''}
         <button class="btn sm" data-act="notePerson" data-v="${esc(u.email)}" title="직원 노트">노트</button>
         <button class="btn sm" data-act="editUser" data-v="${esc(u.email)}">수정</button>
         ${u.email !== S.me.email ? `<button class="btn sm" data-act="resetPw" data-v="${esc(u.email)}">비밀번호 초기화</button>
-          <button class="btn sm danger" data-act="delUser" data-v="${esc(u.email)}">삭제</button>` : ''}</div>
+          ${u.lastDay ? `<button class="btn sm" data-act="memberBack" data-v="${esc(u.email)}">제외 취소</button>` : ''}<button class="btn sm danger" data-act="memberOut" data-v="${esc(u.email)}">${u.lastDay ? '근무일 변경' : '전담반 제외'}</button>` : ''}</div>
+      </div>`;
+  const outRow = (u) => `
+      <div class="card item"><div class="body">
+        <div class="title">${esc(u.name)} <span class="badge">${esc(roleLabel(u, true))}</span>${u.vendor ? ` <span class="badge vendor-badge">${esc(u.vendor)}</span>` : ''}</div>
+        <div class="meta">${esc(u.email)} · 마지막 근무일 ${esc(u.lastDay.replace(/-/g, '.'))}</div></div>
+        <div class="actions"><button class="btn sm" data-act="pickMember" data-v="${esc(u.email)}">휴가 기록</button>
+          <button class="btn sm" data-act="notePerson" data-v="${esc(u.email)}" title="직원 노트">노트</button>
+          <button class="btn sm" data-act="memberBack" data-v="${esc(u.email)}">다시 합류</button>
+          <button class="btn sm danger" data-act="delUser" data-v="${esc(u.email)}">삭제</button></div>
       </div>`;
   return `
     <div class="section-title" style="margin-top:4px"><span>총원 ${counted(S.users)}명${testers ? ` <span class="muted small">(테스터 ${testers}명 제외)</span>` : ''}${vendors.length
@@ -5292,7 +5339,8 @@ function viewMembers() {
       <button class="${byVendor ? '' : 'on'}" data-act="memberGroup" data-v="part">파트별</button>
       <button class="${byVendor ? 'on' : ''}" data-act="memberGroup" data-v="vendor">업체별 ${vendors.length ? `<span class="muted small">${vendors.length}곳</span>` : ''}</button></div>
     ${byVendor && !vendors.length ? '<div class="infobox" style="margin:10px 0 0">아직 업체명이 입력된 직원이 없어요. 직원 노트 → 기본 정보에서 업체명을 넣어 주세요.</div>' : ''}
-    ${groups.map(([title, list]) => `<div class="section-title">${esc(title)} <span class="muted small">${counted(list)}명</span></div><div class="list">${list.map(row).join('')}</div>`).join('')}`;
+    ${groups.map(([title, list]) => `<div class="section-title">${esc(title)} <span class="muted small">${counted(list)}명</span></div><div class="list">${list.map(row).join('')}</div>`).join('')}
+    ${outs().length ? `<div class="section-title"><span>제외된 팀원 <span class="muted small">${outs().length}명 · 총원에서 빠지고 기록은 남아 있어요</span></span>${outsToggle()}</div>${ui.showOuts ? `<div class="list">${outs().map(outRow).join('')}</div>` : ''}` : ''}`;
 }
 
 /** 마지막 백업 시각 (DB → 스프레드시트, 1시간마다). 3시간 넘게 없으면 경고 */
@@ -5538,6 +5586,7 @@ const GUIDE = [
     { x: '[관리] → 팀원 관리에서 직원을 추가하면 임시 비밀번호가 담긴 안내 메시지를 복사할 수 있어요. 여러 명은 [일괄 등록]으로.' },
     { x: '[전체 일정] → [휴가 현황]의 [휴가 일수 입력]에서 직원별 일반휴가 · 특별휴가 · 대체휴가 부여 일수를 넣으면, 본인과 PM에게 남은 휴가(합계 − 사용)가 보여요.' },
     { x: '[전체 일정] → [휴가 일괄 등록]에 그룹웨어나 엑셀의 휴가 목록을 제목 줄까지 복사해 붙여넣으면, 미리보기로 확인한 뒤 한 번에 등록할 수 있어요. 지난 일정은 대직자를 비워도 돼요.' },
+    { x: '다른 프로젝트로 가는 직원은 [관리] → 팀원 관리의 [전담반 제외]에서 마지막 근무일을 넣으세요. 기록은 남고 다음 날부터 로그인 · 총원 · 선택 목록에서 빠져요. [다시 합류]로 되돌릴 수 있어요.' },
     { x: '[관리] → 팀원 관리에서 DS직원을 체크하면 그 사람에게 상단 식권 버튼이 보여요.' },
     { x: '[관리] → 변경 이력에서 최근 90일 동안 누가 무엇을 바꿨는지(로그인 포함) 볼 수 있어요.' },
     { x: '데이터는 1시간마다 스프레드시트에 자동 백업돼요. 마지막 백업 시각은 팀원 관리 위쪽에 보여요.' },
@@ -5555,6 +5604,9 @@ const GUIDE = [
   ] },
 ];
 const UPDATES = [
+  { d: '2026-12-29', items: [
+    { x: '팀원 관리에 [전담반 제외]를 추가했어요. 다른 프로젝트로 가는 직원은 삭제하지 말고 마지막 근무일을 넣어 주세요. 다음 날부터 로그인 · 총원 · 담당자 선택에서 빠지고, 지난 기록과 이름은 그대로 남아요. 넘겨야 할 업무 · 과제 · 대직도 미리 보여주고, [다시 합류]로 되돌릴 수 있어요. 계정 삭제는 [수정] 창으로 옮겼어요.', r: 'pm' },
+  ] },
   { d: '2026-12-24', items: [
     { x: '매월 반복 업무를 연장할 때 날짜가 어긋나던 문제를 고쳤어요. 휴일 때문에 옮겨진 날짜가 아니라 원래 날짜(예: 매월 13일)를 기준으로 이어지고, 연장 창에서 [매월 기준일]을 직접 고르고 만들어질 날짜를 미리 볼 수 있어요.' },
   ] },
@@ -5911,7 +5963,7 @@ function renderSubPicker(box, owner, subs, onChange, firstOptional) {
     S.users.filter((u) => u.email !== owner && taken.indexOf(u.email) < 0)
       .forEach((u) => (groups[u.part || 'PM'] = groups[u.part || 'PM'] || []).push(u));
     const order = [own, ...PARTS, 'PM'].filter((g, k, a) => g && a.indexOf(g) === k && groups[g]);
-    return `<div class="sub-row"><select data-sub="${i}"><option value="">— 대직자 ${i + 1}${i || firstOptional ? ' (선택)' : ''} —</option>${order.map((g) =>
+    return `<div class="sub-row"><select data-sub="${i}"><option value="">— 대직자 ${i + 1}${i || firstOptional ? ' (선택)' : ''} —</option>${cur && isOut(cur) ? `<option value="${esc(cur)}" selected>${esc(nameOf(cur))}</option>` : ''}${order.map((g) =>
       `<optgroup label="${esc(g === own ? g + ' (같은 파트)' : g)}">${groups[g].sort((a, b) => a.name.localeCompare(b.name))
         .map((u) => `<option value="${esc(u.email)}" ${u.email === cur ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</optgroup>`).join('')}</select>
       ${i ? `<button type="button" class="icon-btn" data-subdel="${i}" aria-label="대직자 ${i + 1} 빼기">✕</button>` : ''}</div>`;
@@ -5939,7 +5991,8 @@ function openLeaveForm(id, date, restore) {
     const def = defaultSubsOf(email);
     if (def.length) return def.slice(0, MAX_SUBS);
     const prev = S.leaves.filter((l) => l.email === email).sort((a, b) => (b.updatedAt || b.startDate).localeCompare(a.updatedAt || a.startDate))[0];
-    return prev && prev.substitutes.length ? prev.substitutes.slice(0, MAX_SUBS) : [''];
+    const ps = prev ? prev.substitutes.filter((e) => !isOut(e)) : [];
+    return ps.length ? ps.slice(0, MAX_SUBS) : [''];
   };
   const f = restore ? { ...restore, subs: restore.subs.slice() }
     : ex ? { ...ex, subs: ex.substitutes.length ? ex.substitutes.slice() : [''] }
@@ -5950,7 +6003,7 @@ function openLeaveForm(id, date, restore) {
     <header><h3>${ex ? '휴가 수정' : '휴가 등록'}</h3><button class="btn ghost sm" data-close>닫기</button></header>
     <div class="content">
       ${isAdmin() ? `<div class="field"><label>대상자</label><select name="email" ${ex ? 'disabled' : ''}>
-        ${S.users.map((u) => `<option value="${esc(u.email)}" ${u.email === f.email ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select></div>` : ''}
+        ${S.users.concat(isOut(f.email) ? [anyUser(f.email)] : []).map((u) => `<option value="${esc(u.email)}" ${u.email === f.email ? 'selected' : ''}>${esc(nameOf(u.email))}</option>`).join('')}</select></div>` : ''}
       <div class="field"><label>유형 <span class="req">*</span></label>
         <div class="seg">${PICK_TYPES.map((t) => `<button type="button" data-type="${t}" class="${f.type === t ? 'on' : ''}"><i class="dot t-${t}"></i>${t}</button>`).join('')}</div></div>
       <div class="row2">
@@ -6102,7 +6155,8 @@ function openUserForm(email) {
         <span><b>DS직원</b> <span class="muted small">— 상단에 식권(PAYCO) 버튼이 보이고, 본인 이름으로 들어온 식권 신청을 승인할 수 있음</span></span></label></div>
       <div class="field"><label>기본 대직자 <span class="muted" style="font-weight:400">선택 · 최대 ${MAX_SUBS}명</span></label><div data-defsubs></div></div>
     </div>
-    <footer><span class="spacer"></span><button class="btn" data-close>취소</button><button class="btn primary" data-save>저장</button></footer>`);
+    <footer>${ex && ex.email !== S.me.email ? '<button class="btn danger" data-deluser>계정 삭제</button>' : ''}<span class="spacer"></span><button class="btn" data-close>취소</button><button class="btn primary" data-save>저장</button></footer>`);
+  if (m.querySelector('[data-deluser]')) m.querySelector('[data-deluser]').onclick = () => removeUser(ex.email);
   const roleSel = m.querySelector('[name=role]');
   const syncViewAll = () => (m.querySelector('[data-viewallwrap]').style.display = roleSel.value === 'member' ? '' : 'none'); // PM·PL은 이미 전체를 봄
   roleSel.addEventListener('change', syncViewAll);
@@ -6124,7 +6178,7 @@ function openUserForm(email) {
 /* ---------- 일괄 등록 (엑셀·시트에서 붙여넣기) ---------- */
 function parseBulk(text) {
   const seen = {};
-  S.users.forEach((u) => (seen[u.email] = 'registered'));
+  S.users.concat(outs()).forEach((u) => (seen[u.email] = 'registered'));
   return text.split(/\r?\n/).map((line) => line.split(/\t|,/).map((c) => c.trim()))
     .filter((c) => c.some(Boolean))
     .filter((c) => !/이메일|email/i.test(c[0])) // 제목 줄은 건너뜀
@@ -6325,11 +6379,55 @@ function showBulkResult(res) {
     copyText(['이름\t이메일\t임시 비밀번호'].concat(list.map((u) => `${u.name}\t${u.email}\t${u.tempPassword}`)).join('\n'));
 }
 
-async function removeUser(email) {
+/** 전담반 제외: 마지막 근무일을 고르면 그 뒤에도 남는 업무 · 과제 · 대직을 보여준다 (담당자는 직접 바꿈) */
+function openMemberOut(email) {
   const u = S.users.find((x) => x.email === email);
-  const future = S.leaves.filter((l) => l.endDate >= todayStr() && (l.email === email || l.substitutes.includes(email))).length;
-  const ok = await confirmBox('팀원 삭제', `<p>${esc(u.name)} (${esc(email)})을(를) 삭제할까요?</p>
-    ${future ? `<div class="warnbox">이 팀원과 관련된 예정 일정이 ${future}건 있습니다. 삭제 후에도 일정은 남지만 이름 대신 이메일로 표시됩니다.</div>` : ''}`, '삭제', true);
+  if (!u) return;
+  const m = openModal(`<header><h3>전담반 제외</h3><button class="btn ghost sm" data-close>닫기</button></header>
+    <div class="content">
+      <p style="margin-top:0"><b>${esc(u.name)}</b> <span class="muted small">${esc(roleLabel(u, true))}</span></p>
+      <div class="field"><label>마지막 근무일 <span class="req">*</span></label><input type="date" name="lastDay" value="${u.lastDay || todayStr()}"></div>
+      <div class="infobox" data-when style="margin:10px 0 12px"></div>
+      <div data-hand></div>
+    </div>
+    <footer><span class="spacer"></span><button class="btn" data-close>취소</button><button class="btn danger" data-save>전담반 제외</button></footer>`);
+  const q = (sel) => m.querySelector(sel);
+  const day = (x) => (x.startDate === x.endDate ? fmtShort(x.startDate) : `${fmtShort(x.startDate)} ~ ${fmtShort(x.endDate)}`);
+  const box = (title, how, rows) => (rows.length ? `<div class="field"><label>${title} <b>${rows.length}</b> <span class="muted" style="font-weight:400">${how}</span></label>
+    <div class="hand-list">${rows.map(([a, b]) => `<div><span>${esc(a)}</span><span class="muted">${esc(b)}</span></div>`).join('')}</div></div>` : '');
+  let seq = 0;
+  const load = () => {
+    const d = q('[name=lastDay]').value, my = ++seq;
+    q('[data-save]').disabled = !d;
+    if (!d) { q('[data-when]').textContent = '마지막 근무일을 골라 주세요.'; q('[data-hand]').innerHTML = ''; return; }
+    q('[data-when]').innerHTML = `${d < todayStr() ? '<b>저장하면 바로</b>' : `<b>${esc(fmtShort(ymd(addDays(parse(d), 1))))}부터</b>`} 로그인이 막히고 총원 · 담당자 · 대직자 선택에서 빠져요. 지난 기록과 이름은 그대로 남고, 언제든 [다시 합류]로 되돌릴 수 있어요.`;
+    q('[data-hand]').innerHTML = '<div class="muted small">넘겨야 할 일을 찾는 중…</div>';
+    api('getMemberHandoff', email, d).then((h) => {
+      if (my !== seq || !m.isConnected) return;
+      const html = box('업무 일정', '담당자를 바꿔 주세요', h.tasks.map((t) => [`[${t.part}] ${t.title}`, t.count > 1 ? `${fmtShort(t.startDate)}부터 반복 ${t.count}회` : day(t)]))
+        + box('과제 작업', '담당자를 바꿔 주세요', h.wbs.map((t) => [`${t.project} · ${t.phase} · ${t.name}`, t.end ? `~ ${fmtShort(t.end)}` : '기간 미정']))
+        + box('중요 일정', '담당자를 바꿔 주세요', h.events.map((e) => [e.title, day(e)]))
+        + box('대직자로 지정된 휴가', '휴가자가 대직자를 바꿔야 해요', h.subs.map((l) => [`${l.name}님 휴가`, day(l)]));
+      q('[data-hand]').innerHTML = (html ? `<div class="warnbox" style="margin:0 0 10px">마지막 근무일 뒤에도 남는 일이에요. 자동으로 바뀌지 않으니 확인해 주세요.</div>${html}` : '<div class="muted small">마지막 근무일 뒤에 넘겨야 할 일이 없어요.</div>')
+        + (h.ownLeaves ? `<div class="muted small" style="margin-top:6px">마지막 근무일 뒤에 등록된 본인 휴가 ${h.ownLeaves}건은 제외되면 화면에서 숨겨져요.</div>` : '')
+        + "<div class=\"muted small\" style=\"margin-top:6px\">'나만 보기' · '담당자만' 업무는 PM에게 보이지 않아 이 목록에 없을 수 있어요. 본인에게 정리를 부탁해 주세요.</div>";
+    }).catch((e) => { if (my === seq && m.isConnected) q('[data-hand]').innerHTML = `<div class="warnbox">넘겨야 할 일을 불러오지 못했어요. ${esc(e.message)}</div>`; });
+  };
+  q('[name=lastDay]').onchange = load;
+  load();
+  q('[data-save]').onclick = () => { const d = q('[name=lastDay]').value; run(api('setMemberOut', email, d), d < todayStr() ? `${u.name}님을 전담반에서 제외했습니다.` : `${u.name}님은 ${fmtShort(d)}까지 근무로 저장했습니다.`); };
+}
+
+async function memberBack(email) {
+  const out = isOut(email), n = (anyUser(email) || {}).name || email;
+  const ok = await confirmBox(out ? '다시 합류' : '제외 취소', `<p>${esc(n)}님을 ${out ? '전담반에 다시 합류시킬까요?<br><span class="muted small">쓰던 비밀번호로 바로 로그인할 수 있고, 파트 · 연차 부여 · 휴가도 그대로 돌아와요.</span>' : '계속 근무하는 것으로 바꿀까요?'}</p>`, out ? '다시 합류' : '제외 취소');
+  if (ok) run(api('setMemberOut', email, ''), out ? `${n}님이 다시 합류했습니다.` : '제외를 취소했습니다.');
+}
+
+async function removeUser(email) {
+  const u = anyUser(email);
+  const ok = await confirmBox('팀원 삭제', `<p>${esc(u.name)} (${esc(email)})을(를) 완전히 삭제할까요?</p>
+    <div class="warnbox">연차 부여 내역이 지워지고 되돌릴 수 없어요. 휴가 · 업무 기록에는 이름 대신 이메일이 나와요.<br>팀을 떠나는 사람은 삭제하지 말고 <b>[전담반 제외]</b>를 쓰세요. 삭제는 잘못 등록한 계정을 지울 때만 써 주세요.</div>`, '삭제', true);
   if (ok) run(api('deleteUser', email), '삭제했습니다.');
 }
 
@@ -6605,6 +6703,9 @@ document.addEventListener('click', (e) => {
     case 'bulkUsers': openBulkForm(); break;
     case 'editUser': openUserForm(v); break;
     case 'delUser': removeUser(v); break;
+    case 'memberOut': openMemberOut(v); break;
+    case 'memberBack': memberBack(v); break;
+    case 'showOuts': ui.showOuts = !ui.showOuts; render(); break;
     case 'resetPw': resetPw(v); break;
     case 'newHoliday': openHolidayForm(); break;
     case 'bulkHoliday': openHolidayBulk(); break;
@@ -6672,7 +6773,7 @@ document.addEventListener('click', (e) => {
       ui.usageSort = us.key === v ? { key: v, dir: us.dir === 'asc' ? 'desc' : 'asc' } : { key: v, dir: v === 'name' ? 'asc' : 'desc' };
       render(); break;
     }
-    case 'pickMember': ui.allFilter = { member: v, month: '', warnOnly: false }; ui.allView = 'list'; render(); window.scrollTo(0, 0); break;
+    case 'pickMember': ui.allFilter = { member: v, month: '', warnOnly: false }; ui.allView = 'list'; if (ui.tab === 'all') render(); else goTab('all'); window.scrollTo(0, 0); break;
     case 'allView': ui.allView = v; render(); window.scrollTo(0, 0); break;
     case 'annualFill': openAnnualFill(v, true); break;
     case 'account': openAccount(); break;
