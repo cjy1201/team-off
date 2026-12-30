@@ -296,6 +296,9 @@
   .todo-secs { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
   .todo-sec { border-radius: 8px; padding: 2px 4px; border: 1px dashed transparent; }
   .todo-sec.drop-on { border-color: var(--primary); background: rgba(79, 70, 229, .08); }
+  .todo-sec-top { display: flex; align-items: center; }
+  .todo-cat-del { flex: none; width: 36px; height: 32px; border: 0; background: none; color: var(--muted); font-size: 13px; cursor: pointer; border-radius: 8px; }
+  .todo-cat-del:hover { color: var(--danger); background: var(--surface-2); }
   .todo-sec-h { display: flex; align-items: center; gap: 6px; width: 100%; border: 0; background: none; color: var(--text); font-weight: 600; font-size: 13px; padding: 6px 2px; text-align: left; cursor: pointer; }
   .todo-sec-h .caret { width: 12px; color: var(--muted); }
   .todo-empty { padding: 4px 2px 8px 20px; }
@@ -1671,6 +1674,7 @@ const Mock = (() => {
       ids.map((id) => this._myTodo(u, id)).forEach((t, i) => Object.assign(t, { cat, ord: i }));
       persist(); return this._todos(u);
     },
+    deleteTodoCat(token, cat) { const u = auth(token); need(cat, '분류를 확인하세요.'); (db.todos || []).filter((x) => x.email === u.email && x.cat === cat).forEach((x) => Object.assign(x, { cat: '', ord: '' })); persist(); return this._todos(u); },
     deleteTodo(token, id) { const u = auth(token); this._myTodo(u, id); db.todos = db.todos.filter((x) => x.id !== id); persist(); return this._todos(u); },
     saveEarly(token, i) {
       const u = this._earlyAuth(token); db.early = db.early || [];
@@ -3528,7 +3532,8 @@ function todoSection() {
   const section = (key, title, items, drop) => {
     const folded = folds.includes(key);
     return `<div class="todo-sec${folded ? ' folded' : ''}"${drop !== null ? ` data-drop="${esc(drop)}"` : ''}>
-      <button class="todo-sec-h" data-act="todoFold" data-v="${esc(key)}" aria-expanded="${!folded}"><span class="caret">${folded ? '▸' : '▾'}</span> ${esc(title)} <span class="muted small">${items.length}</span></button>
+      <div class="todo-sec-top"><button class="todo-sec-h" data-act="todoFold" data-v="${esc(key)}" aria-expanded="${!folded}"><span class="caret">${folded ? '▸' : '▾'}</span> ${esc(title)} <span class="muted small">${items.length}</span></button>${drop
+        ? `<button class="todo-cat-del" data-act="todoCatDel" data-v="${esc(drop)}" title="분류 삭제" aria-label="${esc(title)} 분류 삭제">✕</button>` : ''}</div>
       ${folded ? '' : items.length ? `<div class="todo-list">${items.sort(todoOrder).map(row).join('')}</div>` : '<div class="todo-empty muted small">비어 있어요</div>'}
     </div>`;
   };
@@ -3646,6 +3651,17 @@ async function addTodo() {
   render();
   const n = document.querySelector('[data-todo-input]');
   if (n) n.focus();
+}
+/** 분류 삭제 — 할 일은 '분류 없음'으로 옮겨진다. 안 끝난 할 일이 있을 때만 확인 */
+async function removeTodoCat(cat) {
+  const n = todosInCat(cat).length;
+  if (n && !(await confirmBox('분류 삭제', `<p>'${esc(cat)}' 분류를 삭제할까요?<br><span class="muted small">할 일 ${n}개는 지워지지 않고 '분류 없음'으로 옮겨져요.</span></p>`, '분류 삭제', true))) return;
+  try { applyTodos(await api('deleteTodoCat', cat)); } catch (e) { return handleError(e); }
+  if (ui.todoCat === cat) setTodoCat('');
+  const inp = document.querySelector('[data-todo-input]'), keep = inp ? inp.value : '';
+  render();
+  const now = document.querySelector('[data-todo-input]'); if (now) now.value = keep; // 적던 글은 그대로
+  toast(`'${cat}' 분류를 삭제했어요.`);
 }
 async function toggleTodo(id, done) {
   const x = (S.todos || []).find((y) => y.id === id);
@@ -5604,6 +5620,9 @@ const GUIDE = [
   ] },
 ];
 const UPDATES = [
+  { d: '2026-12-30', items: [
+    { x: '[내 일정] 할 일의 분류를 삭제할 수 있어요. 분류 이름 오른쪽 ✕ 를 누르면 되고, 안에 있던 할 일은 지워지지 않고 [분류 없음]으로 옮겨져요.' },
+  ] },
   { d: '2026-12-29', items: [
     { x: '팀원 관리에 [전담반 제외]를 추가했어요. 다른 프로젝트로 가는 직원은 삭제하지 말고 마지막 근무일을 넣어 주세요. 다음 날부터 로그인 · 총원 · 담당자 선택에서 빠지고, 지난 기록과 이름은 그대로 남아요. 넘겨야 할 업무 · 과제 · 대직도 미리 보여주고, [다시 합류]로 되돌릴 수 있어요. 계정 삭제는 [수정] 창으로 옮겼어요.', r: 'pm' },
   ] },
@@ -6745,6 +6764,7 @@ document.addEventListener('click', (e) => {
       break;
     }
     case 'todoFold': toggleTodoFold(v); break;
+    case 'todoCatDel': removeTodoCat(v); break;
     case 'todoNote': N.person = v; goTab('notes'); break;
     case 'todoShowDone': ui.todoShowDone = !ui.todoShowDone; render(); break;
     case 'manageSub':
