@@ -571,6 +571,19 @@
   .rr-works input[type=checkbox] { flex: none; margin-top: 2px; }
   .rr-biz { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) auto; gap: 6px; margin-bottom: 6px; }
   .rr-q { flex: 1 1 200px; min-width: 0; padding: 8px 11px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); }
+  .rr-side { display: none; }
+  @media (min-width: 1000px) and (hover: hover) and (pointer: fine) {
+    .rr-wrap.drag { display: grid; grid-template-columns: minmax(0, 1fr) 216px; gap: 16px; align-items: start; }
+    .rr-wrap.drag > .rr-side { display: block; position: sticky; top: 76px; max-height: calc(100vh - 92px); overflow: auto; margin-top: 14px; padding: 12px 14px; }
+  }
+  .rr-side .k { font-size: 12px; color: var(--muted); margin: 12px 0 5px; }
+  .rr-n[draggable=true] { cursor: grab; }
+  .rr-n.dragging { opacity: .35; }
+  .rr-row.drop-over, .rr-side.drop-over { background: var(--primary-weak); box-shadow: inset 0 0 0 2px var(--primary); }
+  .rr-chk { background: var(--warn-weak, var(--surface-2)); border-radius: 10px; padding: 10px 14px; margin: 10px 0 12px; font-size: 13.5px; display: grid; gap: 8px; }
+  .rr-chk > div { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+  .rr-hand { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 170px); gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--border); }
+  .rr-hand select { width: 100%; min-width: 0; padding: 8px 9px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); }
   @media (max-width: 640px) { .rr-row { grid-template-columns: minmax(0, 1fr); } .rr-q { flex-basis: 100%; } }
   .pj .title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
   .hand-list { border: 1px solid var(--border); border-radius: 10px; padding: 2px 12px; font-size: 14px; max-height: 210px; overflow: auto; }
@@ -1310,7 +1323,8 @@ const Mock = (() => {
       this.getProjects(token).projects.forEach((p) => p.phases.forEach((ph) => ph.tasks.forEach((t) => { if (t.who.includes(email) && t.progress < 100) wbs.push({ project: p.title, phase: ph.name, name: t.name, end: t.end }); })));
       return { tasks, wbs, events: (db.events || []).filter((e) => e.endDate > lastDay && (e.assignees || []).includes(email)).map((e) => ({ title: e.title, startDate: e.startDate, endDate: e.endDate })),
         subs: db.leaves.filter((l) => l.substitutes.includes(email) && l.startDate > lastDay).map((l) => ({ name: nameOf(l.email), startDate: l.startDate, endDate: l.endDate })),
-        ownLeaves: db.leaves.filter((l) => l.email === email && l.startDate > lastDay).length };
+        ownLeaves: db.leaves.filter((l) => l.email === email && l.startDate > lastDay).length,
+        rnr: (this._rrSeed(), db.rnr).filter((x) => x.people.includes(email)).map((x) => ({ grp: x.grp, title: x.title, main: x.mains.includes(email) })) };
     },
     deleteUser(token, email) {
       const a = admin(token); need(email !== a.email, '본인 계정은 삭제할 수 없습니다.');
@@ -5202,8 +5216,12 @@ const rrNoDev = (x) => !x.people.some((e) => !isOut(e) && ['개발', 'NP'].inclu
 const rrWords = () => RR.q.toLowerCase().split(/\s+/).filter(Boolean);
 const rrText = (x) => [x.grp, x.title, x.detail, ...x.biz.map((b) => b.org + ' ' + b.names), ...x.people.map(nameOf)].join(' ').toLowerCase();
 const rrHit = (text, words) => words.every((w) => text.includes(w));
-const rrName = (x, e) => `<span class="rr-n${x.mains.includes(e) ? ' main' : ''}${isOut(e) ? ' out' : ''}"${x.mains.includes(e) ? ' title="주담당"' : ''}>${x.mains.includes(e) ? '★ ' : ''}${esc(nameOf(e))}</span>`;
-const rrPeople = (x) => rrParts(x.people).map(([p, l]) => `<div class="rr-pl"><span class="k">${esc(p)}</span><span class="rr-names">${rrSort(x, l).map((e) => rrName(x, e)).join('')}</span></div>`).join('');
+const rrName = (x, e, drag) => `<span class="rr-n${x.mains.includes(e) ? ' main' : ''}${isOut(e) ? ' out' : ''}"${drag && rrMine(e) ? ` draggable="true" data-rrd="${esc(e)}" data-from="${esc(x.id)}"` : ''}${x.mains.includes(e) ? ' title="주담당"' : ''}>${x.mains.includes(e) ? '★ ' : ''}${esc(nameOf(e))}</span>`;
+const rrPeople = (x, drag) => rrParts(x.people).map(([p, l]) => `<div class="rr-pl"><span class="k">${esc(p)}</span><span class="rr-names">${rrSort(x, l).map((e) => rrName(x, e, drag)).join('')}</span></div>`).join('');
+/** 마우스를 쓰는 넓은 화면에서만 끌어서 배정 (휴대폰은 버튼으로) */
+const rrDrag = () => rrCanAssign() && window.matchMedia('(min-width: 1000px) and (hover: hover) and (pointer: fine)').matches;
+/** 전담반에서 제외됐거나 제외 예정인 사람 (예정일은 PM에게만 온다) */
+const rrLeaving = (e) => isOut(e) || !!(anyUser(e) || {}).lastDay;
 const rrBiz = (x) => x.biz.map((b) => `${b.org ? `<b>${esc(b.org)}</b> ` : ''}${esc(b.names)}`).join(' · ');
 
 function viewRnr() {
@@ -5214,13 +5232,31 @@ function viewRnr() {
   }
   const none = RR.items.filter(rrNoDev).length;
   return `<div class="section-title" style="margin-top:4px"><span>업무 R&amp;R <span class="muted small">${RR.items.length}개${rrCanAssign() ? ` · ${isAdmin() ? '담당자' : esc(S.me.part) + ' 파트 담당자'}를 정할 수 있어요` : ''}</span></span>
-      ${RR.canManage ? '<button class="btn primary" data-act="rrNew">+ 업무</button>' : ''}</div>
+      <span style="display:flex;gap:6px">${RR.items.length ? '<button class="btn" data-act="rrCsv">엑셀 내려받기</button>' : ''}${RR.canManage ? '<button class="btn primary" data-act="rrNew">+ 업무</button>' : ''}</span></div>
+    ${rrCheck()}
     <div class="filters">
       <div class="seg">${[['work', '업무별'], ['person', '담당자별']].map(([k, t]) => `<button class="${RR.view === k ? 'on' : ''}" data-act="rrView" data-v="${k}">${t}</button>`).join('')}</div>
       <input type="search" class="rr-q" data-rrq placeholder="업무 · 담당자 · 현업 검색" aria-label="업무 R&amp;R 검색" autocomplete="off" value="${esc(RR.q)}">
       ${RR.view === 'work' && (none || RR.none) ? `<label class="toggle"><input type="checkbox" data-act="rrNone" ${RR.none ? 'checked' : ''}> 개발 담당 없음 ${none}</label>` : ''}
     </div>
-    <div data-rrlist>${rrList()}</div>`;
+    <div class="rr-wrap${rrCanAssign() && RR.items.length ? ' drag' : ''}"><div data-rrlist style="min-width:0">${rrList()}</div>${rrCanAssign() && RR.items.length ? rrSide() : ''}</div>`;
+}
+/** 제외(예정) 담당자가 맡은 업무 안내 — 넘길 수 있는 PM · 그 파트 PL에게만 */
+function rrCheck() {
+  const list = [...new Set(RR.items.reduce((a, x) => a.concat(x.people), []))].filter((e) => rrLeaving(e) && rrMine(e));
+  if (!list.length) return '';
+  return `<div class="rr-chk"><b>담당자 확인 필요</b>${list.map((e) => {
+    const u = anyUser(e);
+    return `<div><span><b>${esc(u.name)}</b> <span class="muted">${esc(rrPart(e))} · ${isOut(e) ? '전담반에서 제외됨' : `${esc(fmtShort(u.lastDay))}까지 근무`} · 업무 ${RR.items.filter((x) => x.people.includes(e)).length}개</span></span><button class="btn sm" data-act="rrHand" data-v="${esc(e)}">업무 넘기기</button></div>`;
+  }).join('')}</div>`;
+}
+/** PC: 끌어다 놓을 담당자 명단 (업무별) · 안내 (담당자별) */
+function rrSide() {
+  if (RR.view === 'person') return '<aside class="rr-side card"><b>끌어서 넘기기</b><p class="muted small" style="margin:6px 0 0">업무를 다른 사람 줄로 끌어다 놓으면 그 사람에게 넘어가요.</p><p class="muted small" style="margin:6px 0 0">여기에 놓으면 담당에서 빠져요.</p></aside>';
+  const list = S.users.filter((u) => !isTester(u) && rrMine(u.email)).map((u) => u.email);
+  const n = (e) => RR.items.filter((x) => x.people.includes(e)).length;
+  return `<aside class="rr-side card"><b>끌어서 배정</b><p class="muted small" style="margin:6px 0 0">이름을 업무로 끌어다 놓으세요. 업무에 있는 이름을 여기로 끌면 빠져요.</p>
+    ${rrParts(list).map(([p, l]) => `<div class="k">${esc(p)}</div><div class="rr-names">${l.sort((a, b) => nameOf(a).localeCompare(nameOf(b), 'ko')).map((e) => `<span class="rr-n" draggable="true" data-rrd="${esc(e)}" data-from="">${esc(nameOf(e))} <span class="muted">${n(e)}</span></span>`).join('')}</div>`).join('')}</aside>`;
 }
 function rrList() {
   if (!RR.items.length) return `<div class="card empty">${RR.canManage ? '아직 업무가 없어요. [+ 업무]로 등록하세요.' : '아직 등록된 업무가 없어요.'}</div>`;
@@ -5233,9 +5269,9 @@ function rrWorks() {
   const groups = [...new Set(RR.items.map((x) => x.grp))].map((g) => [g, list.filter((x) => x.grp === g)]).filter(([, l]) => l.length);
   const row = (x) => {
     const open = !!RR.open[x.id];
-    return `<div class="rr-row">
+    return `<div class="rr-row" data-rrw="${esc(x.id)}">
       <button type="button" class="rr-t" data-act="rrOpen" data-v="${esc(x.id)}" aria-expanded="${open}"><span class="wbs-caret">${open ? '▾' : '▸'}</span> ${esc(x.title)}</button>
-      <div class="rr-pp">${rrPeople(x)}${rrNoDev(x) ? `<span class="rr-none">${x.people.length ? '개발 담당 없음' : '담당자 없음'}</span>` : ''}</div>
+      <div class="rr-pp">${rrPeople(x, rrDrag())}${rrNoDev(x) ? `<span class="rr-none">${x.people.length ? '개발 담당 없음' : '담당자 없음'}</span>` : ''}</div>
       <div class="rr-acts">${rrCanAssign() ? `<button class="btn sm" data-act="rrAssign" data-v="${esc(x.id)}">담당자</button>` : ''}${RR.canManage ? `<button class="btn sm" data-act="rrEdit" data-v="${esc(x.id)}">수정</button>` : ''}</div>
       ${open ? `<div class="rr-more">${x.detail ? `<div style="white-space:pre-wrap">${esc(x.detail)}</div>` : '<div class="muted">업무 설명이 없어요.</div>'}${x.biz.length ? `<div><span class="muted">현업</span> ${rrBiz(x)}</div>` : ''}</div>` : ''}
     </div>`;
@@ -5259,9 +5295,9 @@ function rrPersons() {
       return { u, works, show, hit: !words.length || rrHit((u.name + ' ' + p).toLowerCase(), words) || show.length > 0 };
     }).filter((r) => r.hit).sort((a, b) => b.works.length - a.works.length || a.u.name.localeCompare(b.u.name, 'ko'));
     if (!rows.length) return '';
-    return `<div class="section-title"><span>${esc(p)} <span class="muted small">${rows.length}명</span></span></div><div class="card">${rows.map(({ u, works, show }) => `<div class="rr-row">
+    return `<div class="section-title"><span>${esc(p)} <span class="muted small">${rows.length}명</span></span></div><div class="card">${rows.map(({ u, works, show }) => `<div class="rr-row"${rrMine(u.email) && !isOut(u.email) ? ` data-rrp="${esc(u.email)}"` : ''}>
         <div style="padding:2px 0"><b>${esc(nameOf(u.email))}</b> <span class="muted small">${works.length}개</span></div>
-        <div class="rr-names">${show.map((x) => `<button type="button" class="rr-n${x.mains.includes(u.email) ? ' main' : ''}" style="border:0;text-align:left" data-act="rrInfo" data-v="${esc(x.id)}">${x.mains.includes(u.email) ? '★ ' : ''}${esc(x.title)}</button>`).join('') || '<span class="muted small">맡은 업무 없음</span>'}</div>
+        <div class="rr-names">${show.map((x) => `<button type="button" class="rr-n${x.mains.includes(u.email) ? ' main' : ''}" style="border:0;text-align:left" data-act="rrInfo" data-v="${esc(x.id)}"${rrDrag() && rrMine(u.email) ? ` draggable="true" data-rrd="${esc(u.email)}" data-from="${esc(x.id)}"` : ''}>${x.mains.includes(u.email) ? '★ ' : ''}${esc(x.title)}</button>`).join('') || '<span class="muted small">맡은 업무 없음</span>'}</div>
         <div class="rr-acts">${rrMine(u.email) ? `<button class="btn sm" data-act="rrPerson" data-v="${esc(u.email)}">업무 정하기</button>` : ''}</div>
       </div>`).join('')}</div>`;
   }).join('');
@@ -5327,6 +5363,107 @@ function openRnrPerson(email) {
     if (!ch.length) return closeModal();
     runRnr(api('setRnrPeople', ch), `${nameOf(email)}님 업무를 저장했습니다.`);
   };
+}
+
+/** 담당자 바꾸기 한 건: from 업무의 사람 e를 빼고 to 사람을 넣는다 (주담당이면 주담당도 이어받음) */
+const rrSwap = (x, e, to) => Object.assign({ id: x.id, remove: [e] }, to ? { add: [to], main: x.mains.includes(e) ? [to] : [] } : {});
+/** 끌어다 놓은 변경을 저장하고 [되돌리기]를 보여준다 */
+function rrSaveDrop(changes, msg) {
+  const before = changes.map((c) => { const x = rrFind(c.id); return { id: x.id, people: x.people.slice(), mains: x.mains.slice() }; });
+  const side = document.querySelector('.rr-side'), top = side ? side.scrollTop : 0;
+  runRnr(api('setRnrPeople', changes), '', () => {
+    const s = document.querySelector('.rr-side'); if (s) s.scrollTop = top;
+    toast(msg, false, { label: '되돌리기', fn: () => {
+      // 이 변경이 건드린 사람만 되돌린다 (그 사이 다른 사람이 바꾼 것은 그대로)
+      const back = changes.map((c, i) => {
+        const b = before[i], who = [...new Set((c.add || []).concat(c.remove || []))];
+        const had = who.filter((e) => b.people.includes(e));
+        return { id: c.id, add: had, remove: who.filter((e) => !b.people.includes(e)), main: had.filter((e) => b.mains.includes(e)), unmain: had.filter((e) => !b.mains.includes(e)) };
+      });
+      runRnr(api('setRnrPeople', back), '되돌렸어요');
+    } });
+  });
+}
+/** 놓은 자리에 따라: 업무 줄(배정 · 옮기기), 사람 줄(넘기기), 명단(빼기) */
+function rrDrop(d, box) {
+  const src = d.from ? rrFind(d.from) : null, name = nameOf(d.email);
+  if (d.from && (!src || !src.people.includes(d.email))) return toast('그 사이 담당자가 바뀌었어요. 다시 확인해 주세요.', true);
+  if (box.dataset.rrw) {
+    const x = rrFind(box.dataset.rrw);
+    if (!x || x === src) return;
+    if (isOut(d.email)) return toast('제외된 사람은 새로 배정할 수 없어요. 뺄 때는 오른쪽 명단에 놓으세요.', true);
+    if (x.people.includes(d.email)) return toast(`${name}님은 이미 '${x.title}' 담당자예요.`);
+    if (!src) return rrSaveDrop([{ id: x.id, add: [d.email] }], `${name}님을 '${x.title}'에 배정했어요`);
+    return rrSaveDrop([{ id: src.id, remove: [d.email] }, { id: x.id, add: [d.email], main: src.mains.includes(d.email) ? [d.email] : [] }], `${name}님을 '${x.title}'(으)로 옮겼어요`);
+  }
+  if (box.dataset.rrp) {
+    const to = box.dataset.rrp;
+    if (!src || to === d.email) return;
+    if (src.people.includes(to)) return toast(`${nameOf(to)}님은 이미 '${src.title}' 담당자예요.`);
+    return rrSaveDrop([rrSwap(src, d.email, to)], `'${src.title}'을(를) ${nameOf(to)}님에게 넘겼어요`);
+  }
+  if (src) rrSaveDrop([rrSwap(src, d.email, '')], `${name}님을 '${src.title}'에서 뺐어요`);
+}
+let dragRnr = null;
+const rrZone = (e) => (dragRnr && e.target.closest ? e.target.closest('[data-rrw], [data-rrp], .rr-side') : null);
+document.addEventListener('dragstart', (e) => {
+  const c = e.target.closest && e.target.closest('[data-rrd]');
+  if (!c) return;
+  dragRnr = { email: c.dataset.rrd, from: c.dataset.from };
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', nameOf(c.dataset.rrd));
+  c.classList.add('dragging');
+});
+document.addEventListener('dragover', (e) => {
+  if (!dragRnr) return;
+  const z = rrZone(e);
+  document.querySelectorAll('.drop-over').forEach((x) => { if (x !== z) x.classList.remove('drop-over'); });
+  if (!z || (z.matches('.rr-side') && !dragRnr.from)) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'move';
+  z.classList.add('drop-over');
+});
+document.addEventListener('drop', (e) => {
+  const z = rrZone(e), d = dragRnr;
+  if (!z) return;
+  e.preventDefault();
+  dragRnr = null;
+  document.querySelectorAll('.drop-over').forEach((x) => x.classList.remove('drop-over'));
+  rrDrop(d, z);
+});
+document.addEventListener('dragend', () => { dragRnr = null; });
+
+/** PM · PL: 한 사람의 업무를 같은 파트 사람들에게 한 번에 넘기기 */
+function openRnrHand(email) {
+  const u = anyUser(email), works = RR.items.filter((x) => x.people.includes(email));
+  if (!u || !rrMine(email) || !works.length) return;
+  const cand = S.users.filter((y) => !isTester(y) && y.email !== email && !rrLeaving(y.email) && rrPart(y.email) === rrPart(email)).map((y) => y.email).sort((a, b) => nameOf(a).localeCompare(nameOf(b), 'ko'));
+  const opts = (first) => `<option value="">${first}</option>${cand.map((e) => `<option value="${esc(e)}">${esc(nameOf(e))}</option>`).join('')}<option value="-">넘기지 않고 빼기</option>`;
+  const m = openModal(`<header><h3>${esc(u.name)}님 업무 넘기기 <span class="muted small">${works.length}개</span></h3><button class="btn ghost sm" data-close>닫기</button></header>
+    <div class="content"><div class="rr-hand" style="border-top:0"><b>한 번에 고르기</b><select data-all aria-label="모든 업무를 받을 사람">${opts('사람 고르기')}</select></div>
+      ${works.map((x) => { const mate = x.people.filter((e) => e !== email && rrPart(e) === rrPart(email)); return `<div class="rr-hand"><span>${x.mains.includes(email) ? '★ ' : ''}<b>${esc(x.title)}</b> <span class="muted small">${esc(x.grp)}</span><br><span class="muted small">${mate.length ? '함께 맡은 사람 ' + mate.map((e) => esc(nameOf(e))).join(', ') : '같은 파트 담당자 없음'}</span></span><select data-to="${esc(x.id)}" aria-label="${esc(x.title)} 받을 사람">${opts('그대로 두기')}</select></div>`; }).join('')}
+      <p class="muted small">주담당(★)이면 받는 사람이 주담당이 돼요. 다른 파트 사람에게 넘기려면 업무의 [담당자]에서 바꾸세요.</p></div>
+    <footer><span class="spacer"></span><button class="btn" data-close>취소</button><button class="btn primary" data-save>저장</button></footer>`);
+  const sel = [...m.querySelectorAll('[data-to]')];
+  m.querySelector('[data-all]').onchange = (e) => sel.forEach((s) => { s.value = e.target.value; });
+  m.querySelector('[data-save]').onclick = () => {
+    const ch = sel.filter((s) => s.value).map((s) => rrSwap(rrFind(s.dataset.to), email, s.value === '-' ? '' : s.value));
+    if (!ch.length) return toast('넘길 업무를 하나 이상 골라 주세요.', true);
+    runRnr(api('setRnrPeople', ch), `업무 ${ch.length}개를 정리했습니다.`);
+  };
+}
+/** 엑셀(CSV): 업무 한 줄, 파트마다 한 칸 (★ = 주담당). 검색과 상관없이 전체 */
+function rrCsv() {
+  // 줄 앞이 = + - @ 이면 엑셀이 수식으로 읽으므로 앞에 빈칸을 둔다
+  const cell = (v) => `"${String(v == null ? '' : v).replace(/^[=+\-@]/, ' $&').replace(/"/g, '""')}"`;
+  const parts = rrParts([...new Set(RR.items.reduce((a, x) => a.concat(x.people), []))]).map(([p]) => p);
+  const rows = [['구분', '업무', '업무 상세', '현업', ...parts], ...RR.items.map((x) => [x.grp, x.title, x.detail, x.biz.map((b) => `${b.org} ${b.names}`.trim()).join('\n'),
+    ...parts.map((p) => rrSort(x, x.people.filter((e) => rrPart(e) === p)).map((e) => (x.mains.includes(e) ? '★ ' : '') + nameOf(e)).join(', '))])];
+  const text = String.fromCharCode(0xfeff) + rows.map((r) => r.map(cell).join(',')).join('\r\n');
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+  const a = Object.assign(document.createElement('a'), { href: url, download: `업무R&R_${todayStr()}.csv` });
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 
 /** PM: 업무 추가 · 수정 */
@@ -6066,6 +6203,10 @@ const UPDATES = [
     { x: '새 메뉴 [업무 R&R]이 생겼어요. 업무별 · 담당자별로 누가 무엇을 맡는지 보고, 업무 · 담당자 · 현업 이름으로 검색해요.' },
     { x: '[업무 R&R]에서 자기 파트 담당자를 정할 수 있어요. 업무의 [담당자]에서 사람을 고르거나, [담당자별]의 [업무 정하기]에서 한 사람의 업무를 한 번에 골라요.', r: 'pl' },
     { x: '[업무 R&R]의 업무 추가 · 수정 · 삭제 · 순서는 PM만 할 수 있어요. 담당자는 모든 파트를 정할 수 있어요.', r: 'pm' },
+    { x: '[업무 R&R]을 엑셀 파일로 내려받을 수 있어요 ([엑셀 내려받기]).' },
+    { x: 'PC에서는 [업무 R&R]의 이름을 업무로 끌어다 놓아 배정하고, [담당자별]에서는 업무를 다른 사람 줄로 끌어 넘길 수 있어요. 잘못 놓으면 [되돌리기]를 누르세요.', r: 'lead' },
+    { x: '전담반에서 제외된 담당자의 업무는 [업무 R&R] 맨 위에 [담당자 확인 필요]로 보여요. [업무 넘기기]에서 받을 사람을 한 번에 골라요.', r: 'lead' },
+    { x: '[전담반 제외] 창의 넘겨야 할 일에 업무 R&R도 보여요. 마지막 근무일을 저장하면 제외되기 전에도 [업무 R&R]에서 미리 넘길 수 있어요.', r: 'pm' },
     { x: '[메뉴 순서 바꾸기]에서 [과제]의 자리가 저장되지 않던 문제를 고쳤어요.' },
     { x: 'DS직원은 휴가 등록에서 [ERP 연차]와 [대체휴가] 중에 고를 수 있어요 (남은 대체휴가가 있을 때). 대체휴가로 쓴 날은 ERP에 간주근로로 등록하고 [ERP 등록함]을 눌러 주세요. 남은 대체휴가와 아직 안 올린 것은 [내 일정]에 보여요.', r: 'ds' },
     { x: '[휴가 현황]에서 DS직원은 따로 모아 대체휴가 받음 · 사용 · 남음 · ERP 미등록만 보여줘요. 이름을 누르면 지난 연차 · 반차 중 대체휴가로 쓴 것을 체크할 수 있어요.', r: 'pm' },
@@ -6894,6 +7035,7 @@ function openMemberOut(email) {
       const html = box('업무 일정', '담당자를 바꿔 주세요', h.tasks.map((t) => [`[${t.part}] ${t.title}`, t.count > 1 ? `${fmtShort(t.startDate)}부터 반복 ${t.count}회` : day(t)]))
         + box('과제 작업', '담당자를 바꿔 주세요', h.wbs.map((t) => [`${t.project} · ${t.phase} · ${t.name}`, t.end ? `~ ${fmtShort(t.end)}` : '기간 미정']))
         + box('중요 일정', '담당자를 바꿔 주세요', h.events.map((e) => [e.title, day(e)]))
+        + box('업무 R&amp;R', '저장한 뒤 [업무 R&amp;R] 맨 위 [업무 넘기기]에서 한 번에 바꿀 수 있어요', (h.rnr || []).map((x) => [(x.main ? '★ ' : '') + x.title, x.grp]))
         + box('대직자로 지정된 휴가', '휴가자가 대직자를 바꿔야 해요', h.subs.map((l) => [`${l.name}님 휴가`, day(l)]));
       q('[data-hand]').innerHTML = (html ? `<div class="warnbox" style="margin:0 0 10px">마지막 근무일 뒤에도 남는 일이에요. 자동으로 바뀌지 않으니 확인해 주세요.</div>${html}` : '<div class="muted small">마지막 근무일 뒤에 넘겨야 할 일이 없어요.</div>')
         + (h.ownLeaves ? `<div class="muted small" style="margin-top:6px">마지막 근무일 뒤에 등록된 본인 휴가 ${h.ownLeaves}건은 제외되면 화면에서 숨겨져요.</div>` : '')
@@ -7148,6 +7290,8 @@ document.addEventListener('click', (e) => {
     case 'rrAssign': openRnrAssign(v); break;
     case 'rrPerson': openRnrPerson(v); break;
     case 'rrInfo': openRnrInfo(v); break;
+    case 'rrHand': openRnrHand(v); break;
+    case 'rrCsv': rrCsv(); break;
     case 'rrReload': RR.error = ''; render(); break;
     case 'pjNew': openProjectForm(''); break;
     case 'pjOpen': P.open = v; render(); window.scrollTo(0, 0); break;
