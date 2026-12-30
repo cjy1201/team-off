@@ -549,6 +549,29 @@
     input:not([type=checkbox]):not([type=radio]), select, textarea { font-size: 16px !important; } /* 아이폰은 16px보다 작은 입력칸을 누르면 화면을 확대함 */
     input[type=checkbox], input[type=radio], .field input[type=checkbox], .field input[type=radio], .todo-edit input[type=checkbox], .todo-row input[type=checkbox] { width: 20px; height: 20px; }
   }
+  .rr-row { padding: 11px 14px; border-top: 1px solid var(--border); display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 2fr) auto; gap: 6px 16px; align-items: start; }
+  .rr-row:first-child { border-top: 0; }
+  .rr-t { background: none; border: 0; padding: 2px 0; text-align: left; font-weight: 600; color: var(--text); cursor: pointer; overflow-wrap: anywhere; }
+  .rr-t .wbs-caret { color: var(--muted); font-weight: 400; }
+  .rr-pp { display: grid; gap: 5px; min-width: 0; }
+  .rr-pl { display: flex; gap: 8px; align-items: baseline; }
+  .rr-pl > .k { flex: none; width: 42px; font-size: 12px; color: var(--muted); }
+  .rr-names { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+  .rr-n { font-size: 13px; padding: 1px 8px; border-radius: 999px; background: var(--surface-2); }
+  .rr-n.main { background: var(--primary-weak); color: var(--primary); font-weight: 600; }
+  .rr-n.out { color: var(--danger); }
+  .rr-acts { display: flex; gap: 6px; }
+  .rr-more { grid-column: 1 / -1; font-size: 13.5px; display: grid; gap: 6px; padding: 8px 10px; background: var(--surface-2); border-radius: 8px; }
+  .rr-none { color: var(--warn); font-size: 13px; font-weight: 600; }
+  .rr-pick { display: flex; flex-wrap: wrap; gap: 6px; }
+  .rr-pick button { border: 1px solid var(--border); background: var(--surface); border-radius: 999px; padding: 7px 12px; font-size: 13.5px; }
+  .rr-pick button.on { border-color: var(--primary); background: var(--primary-weak); color: var(--primary); font-weight: 600; }
+  .rr-works label { display: flex; gap: 10px; align-items: flex-start; padding: 8px 2px; border-top: 1px solid var(--border); cursor: pointer; }
+  .rr-works label:first-of-type { border-top: 0; }
+  .rr-works input[type=checkbox] { flex: none; margin-top: 2px; }
+  .rr-biz { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) auto; gap: 6px; margin-bottom: 6px; }
+  .rr-q { flex: 1 1 200px; min-width: 0; padding: 8px 11px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); }
+  @media (max-width: 640px) { .rr-row { grid-template-columns: minmax(0, 1fr); } .rr-q { flex-basis: 100%; } }
   .pj .title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
   .hand-list { border: 1px solid var(--border); border-radius: 10px; padding: 2px 12px; font-size: 14px; max-height: 210px; overflow: auto; }
   .hand-list > div { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; }
@@ -1247,7 +1270,7 @@ const Mock = (() => {
       const u = auth(token); u.defaultSubs = checkDefs(subs, u.email); return result(u);
     },
     setMyNavOrder(token, order) {
-      const u = auth(token); const ok = ['cal', 'events', 'work', 'mine', 'requests', 'all', 'members', 'notes', 'early', 'holidays', 'history', 'manage'];
+      const u = auth(token); const ok = ['cal', 'events', 'work', 'mine', 'requests', 'projects', 'rnr', 'all', 'members', 'notes', 'early', 'holidays', 'history', 'manage'];
       u.navOrder = (order || []).filter((k, i, a) => ok.includes(k) && a.indexOf(k) === i); persist(); return result(u);
     },
     bulkAddUsers(token, rows) {
@@ -1544,6 +1567,47 @@ const Mock = (() => {
     _earlyCan(u, email) { if (u.role === 'pm') return true; const x = db.users.find((y) => y.email === email); return !!x && x.role !== 'pm' && x.part === u.part; },
     _early(u) { return { items: (db.early || []).filter((x) => this._earlyCan(u, x.email)).map((x) => ({ ...x, name: nameOf(x.email), by: nameOf(x.createdBy) })).sort((a, b) => (a.date < b.date ? 1 : -1)) }; },
     getEarly(token) { return this._early(this._earlyAuth(token)); },
+    // 업무 R&R (서버 Code.gs getRnr · saveRnrWork · setRnrPeople과 같은 규칙) — 예시 데이터
+    _rrSeed() {
+      if (db.rnr) return;
+      const T = (id, grp, title, people, mains, biz, detail) => ({ id, grp, title, detail, biz, people, mains, updatedAt: '' });
+      db.rnr = [
+        T('R1', '금융', '예시 대출 조회', ['park@example.com', 'yoon@example.com'], ['yoon@example.com'], [{ org: '은행', names: '홍길동, 김현업' }], '여러 회사의 대출 상품을 한 번에 조회하고 신청\n(이동 화면만 담당)'),
+        T('R2', '금융', '예시 투자 추천', ['lee@example.com', 'park@example.com'], [], [{ org: '증권', names: '이현업' }], '상품 추천과 연결'),
+        T('R3', '혜택', '예시 포인트', ['yoon@example.com'], ['yoon@example.com'], [{ org: '카드', names: '박현업' }, { org: '은행', names: '최현업' }], '포인트 적립 · 사용 내역 조회'),
+        T('R4', '추가', '예시 상황 관제', [], [], [], ''),
+      ];
+    },
+    _rr(u) { this._rrSeed(); return JSON.parse(JSON.stringify({ items: db.rnr.map((x) => { const people = x.people.filter((e) => db.users.some((y) => y.email === e)); return { ...x, people, mains: x.mains.filter((e) => people.includes(e)) }; }), canManage: u.role === 'pm' })); },
+    _rrGet(id) { this._rrSeed(); const r = db.rnr.find((x) => x.id === id); need(r, '업무를 찾을 수 없습니다. 새로고침 후 다시 시도하세요.'); return r; },
+    getRnr(token) { return this._rr(auth(token)); },
+    saveRnrWork(token, i) {
+      const u = admin(token); this._rrSeed(); const ex = i.id ? this._rrGet(i.id) : null;
+      const grp = (i.grp || '').trim(), title = (i.title || '').trim();
+      need(grp, '구분을 적어 주세요.'); need(title, '업무 이름을 적어 주세요.');
+      const row = { id: ex ? ex.id : 'R' + Date.now(), grp, title, detail: (i.detail || '').trim(), biz: (i.biz || []).filter((b) => b.org || b.names), people: ex ? ex.people : [], mains: ex ? ex.mains : [], updatedAt: new Date().toISOString() };
+      db.rnr = ex ? db.rnr.map((x) => (x === ex ? row : x)) : db.rnr.concat([row]);
+      log(u, 'rnr', ex ? '업무 수정' : '업무 추가', '', `${grp} · ${title}`); persist();
+      return { ...this._rr(u), savedId: row.id };
+    },
+    deleteRnrWork(token, id) { const u = admin(token); const ex = this._rrGet(id); db.rnr = db.rnr.filter((x) => x !== ex); log(u, 'rnr', '업무 삭제', '', `${ex.grp} · ${ex.title}`); persist(); return this._rr(u); },
+    moveRnrWork(token, id, dir) {
+      const u = admin(token); const me = this._rrGet(id); const same = db.rnr.filter((x) => x.grp === me.grp); const o = same[same.indexOf(me) + (dir < 0 ? -1 : 1)];
+      if (o) { const a = db.rnr.indexOf(me), b = db.rnr.indexOf(o); db.rnr[a] = o; db.rnr[b] = me; persist(); }
+      return this._rr(u);
+    },
+    setRnrPeople(token, changes) {
+      const u = auth(token); need(u.role === 'pm' || (u.role === 'pl' && u.part), '담당자는 PM과 PL만 정할 수 있습니다.');
+      const todo = changes.map((c) => {
+        const r = this._rrGet(c.id), add = c.add || [], remove = c.remove || [], main = c.main || [], unmain = c.unmain || [];
+        [...add, ...remove, ...main, ...unmain].forEach((e) => { const x = db.users.find((y) => y.email === e); need(x, '팀원을 찾을 수 없습니다.'); need(u.role === 'pm' || x.part === u.part, `${u.part} 파트 담당자만 정할 수 있습니다.`); });
+        add.forEach((e) => need(r.people.includes(e) || act().some((x) => x.email === e), '전담반에서 제외되어 담당자로 정할 수 없습니다.'));
+        const people = [...new Set(r.people.concat(add))].filter((e) => !remove.includes(e));
+        return [r, people, people.filter((e) => (r.mains.includes(e) || main.includes(e)) && !unmain.includes(e)), add, remove];
+      });
+      todo.forEach(([r, people, mains, add, remove]) => { r.people = people; r.mains = mains; log(u, 'rnr', '담당 변경', '', `${r.title}${add.length ? ' · 추가 ' + add.map(nameOf).join(', ') : ''}${remove.length ? ' · 뺌 ' + remove.map(nameOf).join(', ') : ''}`); });
+      persist(); return this._rr(u);
+    },
     // 과제 WBS (서버 Code.gs getProjects · saveProject · saveWbsTask · setWbsProgress와 같은 규칙)
     _pjSeed() {
       if (db.projects) return;
@@ -2247,7 +2311,7 @@ function render() {
       </div>
       <nav class="tabs">${tabs.map(([k, v]) => `<button class="${ui.tab === k ? 'on' : ''}" data-act="tab" data-v="${k}">${v}${tabBadge(k)}</button>`).join('')}</nav>
     </div></header>
-    <main>${({ cal: viewCalendar, events: viewEvents, work: viewWork, mine: viewMine, requests: viewRequests, all: viewAll, members: viewMembers, notes: viewNotes, early: viewEarly, projects: viewProjects, holidays: viewHolidays, history: viewHistory, manage: viewManage })[ui.tab]()}</main>
+    <main>${({ cal: viewCalendar, events: viewEvents, work: viewWork, mine: viewMine, requests: viewRequests, all: viewAll, members: viewMembers, notes: viewNotes, early: viewEarly, projects: viewProjects, rnr: viewRnr, holidays: viewHolidays, history: viewHistory, manage: viewManage })[ui.tab]()}</main>
     ${NAV_BOTTOM ? bottomNav(tabs) : ''}`;
   if (document.body && document.body.classList) document.body.classList.toggle('navb', NAV_BOTTOM);
   fitTabs();
@@ -2330,6 +2394,7 @@ const BN_ICON = {
   notes: '<path d="M6 3.5h9l3.5 3.5v13.5H6z"/><path d="M14.5 3.5V7.5H18.5M9 12h6.5M9 15.5h6.5"/>',
   early: '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.5 1.5M9.5 2.5h5M19 5l1.5 1.5"/>',
   projects: '<path d="M9 5h11M9 12h11M9 19h11"/><path d="M3.5 5l1.5 1.5L7.5 4M3.5 12l1.5 1.5 2.5-2.5"/><circle cx="5" cy="19" r="1.3"/>',
+  rnr: '<circle cx="7" cy="7.5" r="3"/><path d="M2.5 19a4.5 4.5 0 0 1 9 0M14.5 6h7M14.5 11h7M14.5 16h7"/>',
   more: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
 };
 /** 메뉴 옆 숫자 배지 — 요청함: 응답할 요청 수 */
@@ -2338,7 +2403,7 @@ const tabBadge = (k) => (k === 'requests' && S && S.reqPending ? `<span class="t
 const todoDueCount = () => { const t = todayStr(); return (S.todos || []).filter((x) => !x.done && x.due && x.due <= t).length + (S.noteTodos || []).filter((x) => x.due && x.due <= t).length; };
 /** 보이는 탭 (권한별) — 내 메뉴 순서(S.me.navOrder)대로, 순서에 없는 탭은 기본 순서로 뒤에 */
 function myTabs(defaultOrder) {
-  const tabs = [['cal', '캘린더'], ['events', '중요 일정'], ['work', '업무 일정'], ['mine', '내 일정'], ['requests', '요청함'], ['projects', '과제']];
+  const tabs = [['cal', '캘린더'], ['events', '중요 일정'], ['work', '업무 일정'], ['mine', '내 일정'], ['requests', '요청함'], ['projects', '과제'], ['rnr', '업무 R&R']];
   if (isAdmin()) tabs.push(['all', '전체 일정'], ['notes', '직원 노트'], ['early', '조기퇴근권'], ['manage', '관리']);
   else if (canSeeAll()) tabs.push(['all', '전체 일정']);
   else if (S.me.part) tabs.push(['all', `${S.me.part} 파트 일정`]);
@@ -2365,7 +2430,7 @@ function viewManage() {
   return `<div class="seg manage-seg" style="margin-bottom:12px">${MANAGE_SUBS.map(([k, t]) => `<button class="${sub === k ? 'on' : ''}" data-act="manageSub" data-v="${k}">${t}</button>`).join('')}</div>${body}`;
 }
 function bottomNav(tabs) {
-  const label = { cal: '캘린더', events: '중요', work: '업무', mine: '내 일정', requests: '요청함', projects: '과제', more: '더보기', all: canSeeAll() ? '전체' : '파트', members: '팀원', notes: '노트', early: '조기퇴근', holidays: '공휴일', history: '이력', manage: '관리' };
+  const label = { cal: '캘린더', events: '중요', work: '업무', mine: '내 일정', requests: '요청함', projects: '과제', rnr: 'R&R', more: '더보기', all: canSeeAll() ? '전체' : '파트', members: '팀원', notes: '노트', early: '조기퇴근', holidays: '공휴일', history: '이력', manage: '관리' };
   const main = (tabs.length <= NAV_MAIN + 1 ? tabs : tabs.slice(0, NAV_MAIN)).map(([k]) => k);
   const extra = tabs.filter(([k]) => !main.includes(k));
   const items = main.map((k) => [k, label[k], 'tab']);
@@ -5107,6 +5172,210 @@ function openEarlyForm(id, preset) {
   };
 }
 
+/* ---------- 업무 R&R (업무별 담당자) — 서버 Code.gs getRnr · saveRnrWork · setRnrPeople ---------- */
+const RR = { loaded: false, loading: false, error: '', items: [], canManage: false, view: 'work', q: '', none: false, open: {} };
+try { RR.view = localStorage.getItem('team-off-rnr-view') === 'person' ? 'person' : 'work'; } catch (e) {}
+function setRnr(r) { RR.items = r.items || []; RR.canManage = !!r.canManage; RR.loaded = true; RR.error = ''; }
+function resetRnr() { RR.loaded = false; RR.items = []; RR.canManage = false; RR.error = ''; RR.q = ''; RR.none = false; RR.open = {}; }
+function loadRnr() {
+  if (RR.loading) return;
+  RR.loading = true;
+  api('getRnr').then(setRnr)
+    .catch((e) => { const m = (e && e.message) || String(e); if (m.indexOf('AUTH:') >= 0) return handleError(e); RR.error = m; })
+    .finally(() => { RR.loading = false; if (screen === 'app' && ui.tab === 'rnr') render(); });
+}
+async function runRnr(promise, okMsg, after) {
+  loading(true);
+  try { const r = await promise; setRnr(r); stateSeq++; closeModal(); render(); if (okMsg) toast(okMsg); if (after) after(r); }
+  catch (e) { handleError(e); }
+  finally { loading(false); }
+}
+const rrFind = (id) => RR.items.find((x) => x.id === id);
+const rrPart = (e) => { const u = anyUser(e); return (u && u.part) || 'PM'; };
+const rrCanAssign = () => isAdmin() || (isPL() && !!S.me.part);
+/** 내가 넣고 뺄 수 있는 사람인가 (PM 전체, PL 자기 파트) */
+const rrMine = (e) => isAdmin() || (isPL() && !!S.me.part && rrPart(e) === S.me.part);
+const rrParts = (list) => [...PARTS, 'PM'].map((p) => [p, list.filter((e) => rrPart(e) === p)]).filter(([, l]) => l.length);
+const rrSort = (x, list) => list.slice().sort((a, b) => x.mains.includes(b) - x.mains.includes(a));
+/** 개발 담당(개발 · NP 파트)이 한 명도 없는 업무 — 제외된 사람만 남은 경우도 */
+const rrNoDev = (x) => !x.people.some((e) => !isOut(e) && ['개발', 'NP'].includes(rrPart(e)));
+const rrWords = () => RR.q.toLowerCase().split(/\s+/).filter(Boolean);
+const rrText = (x) => [x.grp, x.title, x.detail, ...x.biz.map((b) => b.org + ' ' + b.names), ...x.people.map(nameOf)].join(' ').toLowerCase();
+const rrHit = (text, words) => words.every((w) => text.includes(w));
+const rrName = (x, e) => `<span class="rr-n${x.mains.includes(e) ? ' main' : ''}${isOut(e) ? ' out' : ''}"${x.mains.includes(e) ? ' title="주담당"' : ''}>${x.mains.includes(e) ? '★ ' : ''}${esc(nameOf(e))}</span>`;
+const rrPeople = (x) => rrParts(x.people).map(([p, l]) => `<div class="rr-pl"><span class="k">${esc(p)}</span><span class="rr-names">${rrSort(x, l).map((e) => rrName(x, e)).join('')}</span></div>`).join('');
+const rrBiz = (x) => x.biz.map((b) => `${b.org ? `<b>${esc(b.org)}</b> ` : ''}${esc(b.names)}`).join(' · ');
+
+function viewRnr() {
+  if (!RR.loaded) {
+    if (!RR.error) loadRnr();
+    return RR.error ? `<div class="card empty">업무 R&amp;R을 불러오지 못했습니다. ${esc(RR.error)}<br><button class="btn sm" data-act="rrReload" style="margin-top:8px">다시 시도</button></div>`
+      : '<div class="card empty">업무 R&amp;R을 불러오는 중…</div>';
+  }
+  const none = RR.items.filter(rrNoDev).length;
+  return `<div class="section-title" style="margin-top:4px"><span>업무 R&amp;R <span class="muted small">${RR.items.length}개${rrCanAssign() ? ` · ${isAdmin() ? '담당자' : esc(S.me.part) + ' 파트 담당자'}를 정할 수 있어요` : ''}</span></span>
+      ${RR.canManage ? '<button class="btn primary" data-act="rrNew">+ 업무</button>' : ''}</div>
+    <div class="filters">
+      <div class="seg">${[['work', '업무별'], ['person', '담당자별']].map(([k, t]) => `<button class="${RR.view === k ? 'on' : ''}" data-act="rrView" data-v="${k}">${t}</button>`).join('')}</div>
+      <input type="search" class="rr-q" data-rrq placeholder="업무 · 담당자 · 현업 검색" aria-label="업무 R&amp;R 검색" autocomplete="off" value="${esc(RR.q)}">
+      ${RR.view === 'work' && (none || RR.none) ? `<label class="toggle"><input type="checkbox" data-act="rrNone" ${RR.none ? 'checked' : ''}> 개발 담당 없음 ${none}</label>` : ''}
+    </div>
+    <div data-rrlist>${rrList()}</div>`;
+}
+function rrList() {
+  if (!RR.items.length) return `<div class="card empty">${RR.canManage ? '아직 업무가 없어요. [+ 업무]로 등록하세요.' : '아직 등록된 업무가 없어요.'}</div>`;
+  return RR.view === 'person' ? rrPersons() : rrWorks();
+}
+function rrWorks() {
+  const words = rrWords();
+  const list = RR.items.filter((x) => (!RR.none || rrNoDev(x)) && rrHit(rrText(x), words));
+  if (!list.length) return '<div class="card empty">조건에 맞는 업무가 없습니다.</div>';
+  const groups = [...new Set(RR.items.map((x) => x.grp))].map((g) => [g, list.filter((x) => x.grp === g)]).filter(([, l]) => l.length);
+  const row = (x) => {
+    const open = !!RR.open[x.id];
+    return `<div class="rr-row">
+      <button type="button" class="rr-t" data-act="rrOpen" data-v="${esc(x.id)}" aria-expanded="${open}"><span class="wbs-caret">${open ? '▾' : '▸'}</span> ${esc(x.title)}</button>
+      <div class="rr-pp">${rrPeople(x)}${rrNoDev(x) ? `<span class="rr-none">${x.people.length ? '개발 담당 없음' : '담당자 없음'}</span>` : ''}</div>
+      <div class="rr-acts">${rrCanAssign() ? `<button class="btn sm" data-act="rrAssign" data-v="${esc(x.id)}">담당자</button>` : ''}${RR.canManage ? `<button class="btn sm" data-act="rrEdit" data-v="${esc(x.id)}">수정</button>` : ''}</div>
+      ${open ? `<div class="rr-more">${x.detail ? `<div style="white-space:pre-wrap">${esc(x.detail)}</div>` : '<div class="muted">업무 설명이 없어요.</div>'}${x.biz.length ? `<div><span class="muted">현업</span> ${rrBiz(x)}</div>` : ''}</div>` : ''}
+    </div>`;
+  };
+  return groups.map(([g, l]) => `<div class="section-title"><span>${esc(g)} <span class="muted small">${l.length}</span></span></div><div class="card">${l.map(row).join('')}</div>`).join('');
+}
+function rrPersons() {
+  const words = rrWords();
+  const has = (e) => RR.items.filter((x) => x.people.includes(e));
+  const all = S.users.filter((u) => !isTester(u)).concat(outs()).filter((u) => has(u.email).length || (!isOut(u.email) && u.part));
+  const used = new Set(RR.items.reduce((a, x) => a.concat(x.people.map(rrPart)), []));
+  const rest = [];
+  const html = [...PARTS, 'PM'].map((p) => {
+    const people = all.filter((u) => (u.part || 'PM') === p);
+    const mineP = isPL() && S.me.part === p;
+    if (!used.has(p) && !mineP && !words.length) { if (people.length) rest.push(p); return ''; }
+    const rows = people.map((u) => {
+      const works = has(u.email);
+      // 이름이 맞으면 맡은 업무 전부, 아니면 맞는 업무만
+      const show = !words.length || rrHit((u.name + ' ' + p).toLowerCase(), words) ? works : works.filter((x) => rrHit(rrText(x), words));
+      return { u, works, show, hit: !words.length || rrHit((u.name + ' ' + p).toLowerCase(), words) || show.length > 0 };
+    }).filter((r) => r.hit).sort((a, b) => b.works.length - a.works.length || a.u.name.localeCompare(b.u.name, 'ko'));
+    if (!rows.length) return '';
+    return `<div class="section-title"><span>${esc(p)} <span class="muted small">${rows.length}명</span></span></div><div class="card">${rows.map(({ u, works, show }) => `<div class="rr-row">
+        <div style="padding:2px 0"><b>${esc(nameOf(u.email))}</b> <span class="muted small">${works.length}개</span></div>
+        <div class="rr-names">${show.map((x) => `<button type="button" class="rr-n${x.mains.includes(u.email) ? ' main' : ''}" style="border:0;text-align:left" data-act="rrInfo" data-v="${esc(x.id)}">${x.mains.includes(u.email) ? '★ ' : ''}${esc(x.title)}</button>`).join('') || '<span class="muted small">맡은 업무 없음</span>'}</div>
+        <div class="rr-acts">${rrMine(u.email) ? `<button class="btn sm" data-act="rrPerson" data-v="${esc(u.email)}">업무 정하기</button>` : ''}</div>
+      </div>`).join('')}</div>`;
+  }).join('');
+  return (html || '<div class="card empty">조건에 맞는 담당자가 없습니다.</div>') + (rest.length ? `<p class="muted small" style="margin-top:14px">아직 맡은 업무가 없는 파트: ${rest.map(esc).join(', ')}</p>` : '');
+}
+
+/** 업무 하나 보기 (담당자별 화면에서 업무를 누름) */
+function openRnrInfo(id) {
+  const x = rrFind(id); if (!x) return;
+  openModal(`<header><h3>${esc(x.title)} <span class="muted small">${esc(x.grp)}</span></h3><button class="btn ghost sm" data-close>닫기</button></header>
+    <div class="content"><div class="rr-pp">${rrPeople(x) || '<span class="rr-none">담당자 없음</span>'}</div>
+      ${x.biz.length ? `<p><span class="muted">현업</span> ${rrBiz(x)}</p>` : ''}${x.detail ? `<p style="white-space:pre-wrap">${esc(x.detail)}</p>` : ''}</div>
+    ${rrCanAssign() ? `<footer><span class="spacer"></span><button class="btn primary" data-act="rrAssign" data-v="${esc(x.id)}">담당자 정하기</button></footer>` : ''}`);
+}
+
+/** PM · PL: 업무 하나의 담당자 고르기. 바뀐 것만 보낸다 */
+function openRnrAssign(id) {
+  const x = rrFind(id); if (!x || !rrCanAssign()) return;
+  const on = new Set(x.people.filter(rrMine)), star = new Set(x.mains.filter(rrMine));
+  const cand = [...new Set(x.people.filter(rrMine).concat(S.users.filter((u) => !isTester(u) && rrMine(u.email)).map((u) => u.email)))];
+  const fixed = x.people.filter((e) => !rrMine(e));
+  const m = openModal(`<header><h3>담당자 정하기</h3><button class="btn ghost sm" data-close>닫기</button></header>
+    <div class="content"><p style="margin:0 0 4px"><b>${esc(x.title)}</b> <span class="muted small">${esc(x.grp)}</span></p>
+      ${fixed.length ? `<div class="infobox" style="margin:8px 0"><div class="rr-pp">${rrPeople({ ...x, people: fixed })}</div><p class="muted small" style="margin:6px 0 0">다른 파트 담당자는 그 파트 PL과 PM이 정해요.</p></div>` : ''}
+      <div data-people></div><div class="field"><label>주담당 <span class="muted" style="font-weight:400">선택 · 고른 사람은 앞에 ★로 보여요</span></label><div class="rr-pick" data-mains></div></div></div>
+    <footer><span class="spacer"></span><button class="btn" data-close>취소</button><button class="btn primary" data-save>저장</button></footer>`);
+  const btn = (k, e, sel, star2) => `<button type="button" data-${k}="${esc(e)}" class="${sel ? 'on' : ''}" aria-pressed="${sel}">${star2 && sel ? '★ ' : ''}${esc(nameOf(e))}</button>`;
+  const paint = () => {
+    m.querySelector('[data-people]').innerHTML = rrParts(cand).map(([p, l]) => `<div class="field"><label>${esc(p)}</label><div class="rr-pick">${l.sort((a, b) => nameOf(a).localeCompare(nameOf(b), 'ko')).map((e) => btn('p', e, on.has(e))).join('')}</div></div>`).join('');
+    m.querySelector('[data-mains]').innerHTML = [...on].map((e) => btn('m', e, star.has(e), true)).join('') || '<span class="muted small">담당자를 먼저 고르세요.</span>';
+    m.querySelectorAll('[data-p]').forEach((b) => (b.onclick = () => { const e = b.dataset.p; if (on.has(e)) { on.delete(e); star.delete(e); } else on.add(e); paint(); }));
+    m.querySelectorAll('[data-m]').forEach((b) => (b.onclick = () => { const e = b.dataset.m; if (star.has(e)) star.delete(e); else star.add(e); paint(); }));
+  };
+  paint();
+  m.querySelector('[data-save]').onclick = () => {
+    const c = { id, add: [...on].filter((e) => !x.people.includes(e)), remove: x.people.filter((e) => rrMine(e) && !on.has(e)), main: [...star].filter((e) => !x.mains.includes(e)), unmain: x.mains.filter((e) => rrMine(e) && on.has(e) && !star.has(e)) };
+    if (!(c.add.length + c.remove.length + c.main.length + c.unmain.length)) return closeModal();
+    runRnr(api('setRnrPeople', [c]), '담당자를 저장했습니다.');
+  };
+}
+
+/** PM · PL: 한 사람이 맡을 업무를 여러 개 한 번에 */
+function openRnrPerson(email) {
+  if (!rrMine(email)) return;
+  const on = new Set(RR.items.filter((x) => x.people.includes(email)).map((x) => x.id));
+  const start = new Set(on), gone = isOut(email);
+  const m = openModal(`<header><h3>${esc(nameOf(email))}님 업무 정하기 <span class="muted small" data-n></span></h3><button class="btn ghost sm" data-close>닫기</button></header>
+    <div class="content"><input type="search" class="rr-q" style="width:100%" data-wq placeholder="업무 검색" aria-label="업무 검색" autocomplete="off">
+      ${gone ? '<p class="muted small">전담반에서 제외된 사람이라 업무를 뺄 수만 있어요.</p>' : ''}<div class="rr-works" data-works style="margin-top:8px"></div></div>
+    <footer><span class="spacer"></span><button class="btn" data-close>취소</button><button class="btn primary" data-save>저장</button></footer>`);
+  const q = m.querySelector('[data-wq]');
+  const count = () => { m.querySelector('[data-n]').textContent = `${on.size}개`; };
+  const paint = () => {
+    const words = q.value.toLowerCase().split(/\s+/).filter(Boolean);
+    const list = RR.items.filter((x) => (!gone || start.has(x.id)) && rrHit(rrText(x), words));
+    m.querySelector('[data-works]').innerHTML = list.map((x) => `<label><input type="checkbox" value="${esc(x.id)}" ${on.has(x.id) ? 'checked' : ''}><span><b>${esc(x.title)}</b> <span class="muted small">${esc(x.grp)}</span><br><span class="muted small">${x.people.filter((e) => e !== email && rrPart(e) === rrPart(email)).map((e) => esc(nameOf(e))).join(', ') || '같은 파트 담당자 없음'}</span></span></label>`).join('') || '<p class="muted small">맞는 업무가 없어요.</p>';
+    m.querySelectorAll('[data-works] input').forEach((c) => (c.onchange = () => { if (c.checked) on.add(c.value); else on.delete(c.value); count(); }));
+  };
+  q.addEventListener('input', paint);
+  paint(); count();
+  m.querySelector('[data-save]').onclick = () => {
+    const ch = [...on].filter((id) => !start.has(id)).map((id) => ({ id, add: [email] })).concat([...start].filter((id) => !on.has(id)).map((id) => ({ id, remove: [email] })));
+    if (!ch.length) return closeModal();
+    runRnr(api('setRnrPeople', ch), `${nameOf(email)}님 업무를 저장했습니다.`);
+  };
+}
+
+/** PM: 업무 추가 · 수정 */
+function openRnrWork(id) {
+  const ex = id ? rrFind(id) : null;
+  if (!RR.canManage || (id && !ex)) return;
+  const f = ex || { grp: '', title: '', detail: '', biz: [] };
+  const biz = f.biz.length ? f.biz.map((b) => ({ ...b })) : [{ org: '', names: '' }];
+  const m = openModal(`<header><h3>${ex ? '업무 수정' : '업무 추가'}</h3><button class="btn ghost sm" data-close>닫기</button></header>
+    <div class="content">
+      <div class="field"><label>구분 <span class="req">*</span></label><input name="rgrp" maxlength="20" list="rr-grps" value="${esc(f.grp)}" placeholder="예: 금융" autocomplete="off">
+        <datalist id="rr-grps">${[...new Set(RR.items.map((x) => x.grp))].map((g) => `<option value="${esc(g)}"></option>`).join('')}</datalist></div>
+      <div class="field"><label>업무 이름 <span class="req">*</span></label><input name="rtitle" maxlength="80" value="${esc(f.title)}"></div>
+      <div class="field"><label>업무 상세</label><textarea name="rdetail" rows="3" maxlength="1000" data-grow>${esc(f.detail)}</textarea></div>
+      <div class="field"><label>현업 <span class="muted" style="font-weight:400">소속 · 담당자</span></label><div data-biz></div><button type="button" class="btn sm" data-badd>+ 현업 추가</button></div>
+      ${ex ? '' : '<p class="muted small">담당자는 저장한 뒤 바로 고를 수 있어요.</p>'}
+    </div>
+    <footer>${ex ? '<button class="btn danger" data-del>삭제</button><button class="btn" data-mv="-1" aria-label="위로 이동">↑</button><button class="btn" data-mv="1" aria-label="아래로 이동">↓</button>' : ''}<span class="spacer"></span><button class="btn" data-close>취소</button><button class="btn primary" data-save>${ex ? '저장' : '추가'}</button></footer>`);
+  const q = (sel) => m.querySelector(sel);
+  const paint = () => {
+    q('[data-biz]').innerHTML = biz.map((b, i) => `<div class="rr-biz"><input data-bo="${i}" maxlength="30" value="${esc(b.org)}" placeholder="소속" aria-label="현업 소속"><input data-bn="${i}" maxlength="100" value="${esc(b.names)}" placeholder="이름" aria-label="현업 이름"><button type="button" class="btn sm ghost" data-bx="${i}" aria-label="현업 빼기">✕</button></div>`).join('');
+    m.querySelectorAll('[data-bo]').forEach((x) => (x.oninput = () => { biz[+x.dataset.bo].org = x.value; }));
+    m.querySelectorAll('[data-bn]').forEach((x) => (x.oninput = () => { biz[+x.dataset.bn].names = x.value; }));
+    m.querySelectorAll('[data-bx]').forEach((x) => (x.onclick = () => { biz.splice(+x.dataset.bx, 1); paint(); }));
+    q('[data-badd]').style.display = biz.length >= 10 ? 'none' : '';
+  };
+  paint();
+  q('[data-badd]').onclick = () => { biz.push({ org: '', names: '' }); paint(); };
+  q('[data-save]').onclick = () => {
+    const grp = q('[name=rgrp]').value.trim(), title = q('[name=rtitle]').value.trim();
+    if (!grp) { toast('구분을 적어 주세요.', true); return q('[name=rgrp]').focus(); }
+    if (!title) { toast('업무 이름을 적어 주세요.', true); return q('[name=rtitle]').focus(); }
+    runRnr(api('saveRnrWork', { id: ex ? ex.id : '', grp, title, detail: q('[name=rdetail]').value, biz }), ex ? '저장했습니다.' : '업무를 추가했습니다.', (r) => { if (!ex) openRnrAssign(r.savedId); });
+  };
+  m.querySelectorAll('[data-mv]').forEach((b) => (b.onclick = () => runRnr(api('moveRnrWork', id, +b.dataset.mv), '순서를 바꿨습니다.')));
+  if (q('[data-del]')) q('[data-del]').onclick = async () => {
+    if (await confirmBox('업무 삭제', `<p>'${esc(f.title)}' 업무를 삭제할까요? 담당자 정보도 함께 지워져요.</p>`, '삭제', true)) runRnr(api('deleteRnrWork', id), '삭제했습니다.');
+    else openRnrWork(id);
+  };
+}
+// 검색: 목록만 다시 그려서 입력 중인 칸(한글 조합)은 그대로 둔다
+document.addEventListener('input', (e) => {
+  const t = e.target;
+  if (!t || !t.matches || !t.matches('[data-rrq]')) return;
+  RR.q = t.value;
+  const box = document.querySelector('[data-rrlist]');
+  if (box) box.innerHTML = rrList();
+});
+
 /* ---------- 과제 WBS (과제 → 단계 → 작업 · 진척률 · 현업 공개 링크) — 서버 Code.gs getProjects · saveProject · saveWbsTask · setWbsProgress ---------- */
 const STEP_DEFAULTS = ['기획', '디자인', '퍼블리싱', '개발', '테스트', '이행']; // 새 과제의 기본 단계 (과제마다 빼거나 더할 수 있음)
 const P = { loaded: false, loading: false, error: '', list: [], canManage: false, boardKey: '', filter: 'open', mineOnly: false, open: '', fold: {}, view: 'table', zoom: '', gScroll: '' };
@@ -5440,7 +5709,7 @@ function openBoardLink() {
 }
 
 /* ---------- 변경 이력 (PM) ---------- */
-const KIND_LABELS = { leave: '휴가', task: '업무', event: '중요 일정', request: '요청함', note: '직원 노트', early: '조기퇴근권', project: '과제', user: '팀원', holiday: '공휴일', meal: '식권', login: '로그인' };
+const KIND_LABELS = { leave: '휴가', task: '업무', event: '중요 일정', request: '요청함', note: '직원 노트', early: '조기퇴근권', project: '과제', rnr: '업무 R&R', user: '팀원', holiday: '공휴일', meal: '식권', login: '로그인' };
 const HX = { loaded: false, loading: false, error: '', items: [], kind: '', who: '', noLogin: PREFS.noLogin !== false, limit: 200 };
 
 function loadHistory() {
@@ -5794,6 +6063,10 @@ const GUIDE = [
 ];
 const UPDATES = [
   { d: '2026-12-30', items: [
+    { x: '새 메뉴 [업무 R&R]이 생겼어요. 업무별 · 담당자별로 누가 무엇을 맡는지 보고, 업무 · 담당자 · 현업 이름으로 검색해요.' },
+    { x: '[업무 R&R]에서 자기 파트 담당자를 정할 수 있어요. 업무의 [담당자]에서 사람을 고르거나, [담당자별]의 [업무 정하기]에서 한 사람의 업무를 한 번에 골라요.', r: 'pl' },
+    { x: '[업무 R&R]의 업무 추가 · 수정 · 삭제 · 순서는 PM만 할 수 있어요. 담당자는 모든 파트를 정할 수 있어요.', r: 'pm' },
+    { x: '[메뉴 순서 바꾸기]에서 [과제]의 자리가 저장되지 않던 문제를 고쳤어요.' },
     { x: 'DS직원은 휴가 등록에서 [ERP 연차]와 [대체휴가] 중에 고를 수 있어요 (남은 대체휴가가 있을 때). 대체휴가로 쓴 날은 ERP에 간주근로로 등록하고 [ERP 등록함]을 눌러 주세요. 남은 대체휴가와 아직 안 올린 것은 [내 일정]에 보여요.', r: 'ds' },
     { x: '[휴가 현황]에서 DS직원은 따로 모아 대체휴가 받음 · 사용 · 남음 · ERP 미등록만 보여줘요. 이름을 누르면 지난 연차 · 반차 중 대체휴가로 쓴 것을 체크할 수 있어요.', r: 'pm' },
     { x: '[전체 일정]의 [휴가 현황]을 왼쪽으로 옮겼어요. 마지막에 본 화면을 이 기기에 기억해서, 다음에 열 때 그 화면부터 보여줘요.', r: 'usage' },
@@ -6776,6 +7049,7 @@ async function boot() {
   R.loaded = false; R.list = []; R.error = '';
   E.loaded = false; E.items = [];
   P.loaded = false; P.list = []; P.boardKey = ''; P.error = '';
+  resetRnr();
   N.loaded = false; N.d = null; N.person = '';
   screen = 'loading'; render();
   const fromUrl = await readUrlToken();
@@ -6867,6 +7141,14 @@ document.addEventListener('click', (e) => {
     case 'toCal': openToCal(v); break;
     case 'drawView': openDrawView(v); break;
     case 'earlyNew': openEarlyForm('', v); break;
+    case 'rrView': RR.view = v; RR.none = false; try { localStorage.setItem('team-off-rnr-view', v); } catch (e) {} render(); break;
+    case 'rrOpen': RR.open[v] = !RR.open[v]; render(); break;
+    case 'rrNew': openRnrWork(''); break;
+    case 'rrEdit': openRnrWork(v); break;
+    case 'rrAssign': openRnrAssign(v); break;
+    case 'rrPerson': openRnrPerson(v); break;
+    case 'rrInfo': openRnrInfo(v); break;
+    case 'rrReload': RR.error = ''; render(); break;
     case 'pjNew': openProjectForm(''); break;
     case 'pjOpen': P.open = v; render(); window.scrollTo(0, 0); break;
     case 'pjBack': P.open = ''; render(); window.scrollTo(0, 0); break;
@@ -6999,7 +7281,7 @@ document.addEventListener('click', (e) => {
     case 'refresh': refreshData(true); break;
     case 'meal': approveMeal(); break;
     case 'copyAttendance': openAttendance(v); break;
-    case 'logout': setToken(''); syncUrlToken(''); S = null; W.loaded = false; W.tasks = []; R.loaded = false; R.list = []; E.loaded = false; E.items = []; P.loaded = false; P.list = []; P.boardKey = ''; N.loaded = false; N.d = null; N.person = ''; closeModal(); screen = 'login'; ui.tab = 'cal'; render(); break;
+    case 'logout': setToken(''); syncUrlToken(''); S = null; W.loaded = false; W.tasks = []; R.loaded = false; R.list = []; E.loaded = false; E.items = []; P.loaded = false; P.list = []; P.boardKey = ''; resetRnr(); N.loaded = false; N.d = null; N.person = ''; closeModal(); screen = 'login'; ui.tab = 'cal'; render(); break;
     case 'reload': boot(); break;
     case 'reset': Mock._reset(); setToken(Mock._tokenFor('lead@example.com')); boot(); break;
   }
@@ -7025,6 +7307,7 @@ document.addEventListener('change', (e) => {
     case 'noteVendor': N.vendorF = t.value; render(); break;
     case 'noteRenew': N.renewF = t.value; render(); break;
     case 'todoDone': toggleTodo(t.dataset.v, t.checked); break;
+    case 'rrNone': RR.none = t.checked; render(); break;
     case 'pjMineOnly': P.mineOnly = t.checked; render(); break;
     case 'noteTodoDone': if (t.checked) toggleNoteTodo(t.dataset.v); break;
     case 'todoDueDate': { // 날짜를 고르면 칩 선택은 풀고 그 날짜로 (다시 그리지 않아 적던 글은 그대로)
@@ -7306,6 +7589,10 @@ async function refreshData(manual) {
     if (P.loaded && seq === stateSeq) {
       const x = await api('getProjects');
       if (seq === stateSeq && (JSON.stringify(x.projects) !== JSON.stringify(P.list) || (x.boardKey || '') !== P.boardKey)) { setProjects(x); changed = true; }
+    }
+    if (RR.loaded && seq === stateSeq) {
+      const x = await api('getRnr');
+      if (seq === stateSeq && JSON.stringify([x.items, !!x.canManage]) !== JSON.stringify([RR.items, RR.canManage])) { setRnr(x); changed = true; }
     }
     if (R.loaded && seq === stateSeq) {
       const q = await api('getRequests');
