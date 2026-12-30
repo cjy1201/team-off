@@ -96,6 +96,13 @@
   .ann-sum { display: flex; gap: 8px; }
   .ann-sum > div { flex: 1; background: var(--surface-2); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
   .ann-sum b { font-size: 18px; }
+  .erp-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 6px; color: var(--text); }
+  .erp-row .btn { flex: none; }
+  .badge.comp-badge { background: var(--primary-weak, var(--surface-2)); color: var(--primary); }
+  .comp-row { align-items: center; }
+  .comp-row label { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--text); font-weight: 400; cursor: pointer; }
+  .comp-row label + label { flex: none; }
+  .comp-row input { flex: none; width: 18px; height: 18px; margin: 0; }
   .grant-row { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; flex-wrap: wrap; }
   .grant-row select, .grant-row input:not(.num-input) { padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); }
   .grant-row input[data-f="note"] { flex: 1; min-width: 140px; }
@@ -1089,7 +1096,7 @@ const Mock = (() => {
           ? { email: x.email, name: x.name, part: x.part, usage: true, annual: Object.fromEntries(Object.entries(x.annual || {}).map(([y, k]) => [y, typeof k === 'object'
             ? (({ 내역, ...rest }) => ({ ...rest, ...Object.fromEntries(GRANT_KINDS.filter((g) => (내역 || []).some((x2) => x2.kind === g)).map((g) => [g, 내역.filter((x2) => x2.kind === g).reduce((s2, x2) => s2 + x2.days, 0)])) }))(k) : k])) }
           : { email: x.email, name: x.name, part: x.part })),
-      leaves: nowLeaves().filter(visible).map((l) => (brief(l) ? { ...l, memo: '', conflicts: [], conflictDays: [] } : { ...l, conflicts: conflictsOf(l), conflictDays: conflictDaysOf(l) })),
+      leaves: nowLeaves().filter(visible).map((l) => (pm || l.email === u.email ? l : (({ comp, erp, ...rest }) => rest)(l))).map((l) => (brief(l) ? { ...l, memo: '', conflicts: [], conflictDays: [] } : { ...l, conflicts: conflictsOf(l), conflictDays: conflictDaysOf(l) })),
       holidays: db.holidays,
       events: (db.events || []).map((e) => ({ ...e, drawId: lastDrawId('event', e.id) })),
       designatedBy: [...new Set(nowLeaves().filter((l) => l.substitutes.includes(u.email) && l.endDate >= todayStr()).map((l) => nameOf(l.email)))].sort(),
@@ -1182,13 +1189,29 @@ const Mock = (() => {
       need(!l.substitutes.includes(l.email), '본인을 대직자로 지정할 수 없습니다.');
       need(!dupOf(l), '이미 등록된 일정과 겹칩니다.');
       need((input.memo || '').trim() || !reasonNeeded(l).need, '대직자와 일정이 겹쳐서 사유를 꼭 적어야 합니다.');
-      const row = { ...l, memo: input.memo || '', updatedAt: new Date().toISOString() };
+      const cnt = l.type === '연차' || !!HALF[l.type], wasC = !!(ex && ex.comp);
+      const comp = cnt && (input.comp === undefined ? wasC : !!input.comp && (wasC || !!db.users.find((x) => x.email === l.email).ds));
+      const same = ex && ex.email === l.email && ex.type === l.type && ex.startDate === l.startDate && ex.endDate === l.endDate;
+      const row = { ...l, memo: input.memo || '', updatedAt: new Date().toISOString(), comp, erp: !!(comp && same && ex.erp) };
       const old = ex ? { ...ex } : null;
       if (ex) Object.assign(ex, row); else db.leaves.push({ ...row, id: 'L' + Date.now(), createdAt: row.updatedAt });
       const desc = (x) => `${x.type} ${fmtRange(x)} · 대직 ${x.substitutes.map(nameOf).join(', ')}`;
       log(u, 'leave', old ? '수정' : '등록', l.email, old && desc(old) !== desc(l) ? `${desc(old)} → ${desc(l)}` : desc(l));
       leaveNews(u, old, l);
       if (input.saveDefault) db.users.find((x) => x.email === l.email).defaultSubs = l.substitutes.slice();
+      return result(u);
+    },
+    setLeaveComp(token, id, i) { // 서버와 같은 규칙
+      const u = auth(token), l = db.leaves.find((x) => x.id === id), pm = u.role === 'pm';
+      need(l, '일정을 찾을 수 없습니다.'); need(pm || l.email === u.email, '본인 일정만 수정할 수 있습니다.');
+      if (i.comp !== undefined) {
+        need(pm || l.endDate >= todayStr(), '지난 일정은 PM만 수정할 수 있습니다.');
+        need(!i.comp || l.type === '연차' || HALF[l.type], '연차 · 반차 · 반반차만 대체휴가로 표시할 수 있습니다.');
+        need(!i.comp || db.users.find((x) => x.email === l.email).ds, 'DS직원의 휴가만 대체휴가로 표시할 수 있습니다.');
+        l.comp = !!i.comp; if (!l.comp) l.erp = false;
+      }
+      if (i.erp !== undefined) { need(l.comp, '대체휴가로 쓴 일정만 ERP 등록을 표시할 수 있습니다.'); l.erp = !!i.erp; }
+      log(u, 'leave', '수정', l.email, `${l.type} ${fmtRange(l)} · ${i.comp !== undefined ? (l.comp ? '대체휴가로 씀' : '대체휴가 표시 해제') : l.erp ? 'ERP 간주근로 등록함' : 'ERP 등록 표시 해제'}`);
       return result(u);
     },
     deleteLeave(token, id) {
@@ -2114,6 +2137,20 @@ function annualOf(email, map, year) {
   const granted = has ? ANNUAL_KINDS.reduce((s, k) => s + (kinds[k] || 0), 0) : null;
   return { used, granted, kinds, left: granted === null ? null : granted - used };
 }
+/* DS직원: 연차는 ERP에서 관리하므로 앱은 PM이 준 대체휴가(내역)만 센다.
+ * 대체휴가로 쓴 휴가에는 comp 표시, ERP에 간주근로로 올리면 erp 표시. 해가 바뀌어도 이어지게 모든 해를 합친다. */
+const isDs = (email) => !!(email === S.me.email ? S.me : anyUser(email) || {}).ds;
+const countsLeave = (l) => l.type === '연차' || !!HALF[l.type];
+const annualMap = (email) => (email === S.me.email ? S.me.annual : (anyUser(email) || {}).annual) || {};
+const compLeaves = (email) => S.leaves.filter((l) => l.email === email && l.comp).sort((a, b) => a.startDate.localeCompare(b.startDate));
+function compOf(email) {
+  const grants = Object.values(annualMap(email)).flatMap((k) => (k && Array.isArray(k.내역) ? k.내역 : [])).sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+  const ls = compLeaves(email);
+  const got = grants.reduce((n, g) => n + g.days, 0), used = ls.reduce((n, l) => n + workdays(l), 0);
+  return { grants, ls, got, used, left: got - used, todo: ls.filter((l) => !l.erp) };
+}
+const erpBtn = (l) => `<button class="btn sm" data-act="erpToggle" data-v="${esc(l.id)}">${l.erp ? 'ERP 등록 취소' : 'ERP 등록함'}</button>`;
+
 /**
  * 남은 휴가를 넘는 연차·반차인지 (부여 일수를 입력한 사람만, 경고용) — 넘으면 { year, left, need, after }
  * 수정이면 원래 일정의 일수는 돌려놓고 계산한다
@@ -2128,6 +2165,7 @@ function annualAfter(p, ex) {
   if (!counts(p) || !p.startDate) return null;
   const year = p.startDate.slice(0, 4);
   const owner = p.email || S.me.email;
+  if (isDs(owner)) return null; // DS직원 연차는 ERP에서
   const map = owner === S.me.email ? S.me.annual : (anyUser(owner) || {}).annual;
   const an = annualOf(owner, map, year);
   if (an.granted === null) return null;
@@ -2464,7 +2502,8 @@ function viewCalendar() {
     const warn = mine.filter((l) => l.endDate >= today && conflictsOf(l).length);
     stats = [
       ['다음 내 일정', next ? fmtShort(next.startDate) : '-', next ? next.type : '예정 없음'],
-      an.granted === null ? [`${year}년 연차 사용`, `${an.used}일`, '반차 0.5일 · 주말·공휴일 제외', 0, 'mine']
+      S.me.ds ? ['남은 대체휴가', `${compOf(me).left}일`, compOf(me).todo.length ? `ERP 미등록 ${compOf(me).todo.length}건` : '연차는 ERP에서 확인', compOf(me).todo.length > 0, 'mine']
+        : an.granted === null ? [`${year}년 연차 사용`, `${an.used}일`, '반차 0.5일 · 주말·공휴일 제외', 0, 'mine']
         : [`${year}년 남은 휴가`, `${an.left}일`, `${an.granted}일 중 ${an.used}일 사용 · 참고용`, an.left < 0, 'mine'],
       ['대직자 겹침', `${warn.length}건`, warn.length ? '확인 필요 ⚠' : '문제 없음', warn.length, warn.length ? 'mine' : ''],
     ];
@@ -2472,7 +2511,8 @@ function viewCalendar() {
   // 부여 일수가 입력된 사람: 팀 카드 옆에 '내 남은 휴가' (본인 일정만 보는 사람은 이미 카드에 있음)
   if (canSeeTeam()) {
     const an = annualOf(me, S.me.annual, year);
-    if (an.granted !== null) stats.push(['내 남은 휴가', `${an.left}일`, `${an.granted}일 중 ${an.used}일 사용 · 참고용`, an.left < 0, 'mine']);
+    if (S.me.ds) { const c = compOf(me); if (c.got || c.used) stats.push(['내 남은 대체휴가', `${c.left}일`, c.todo.length ? `ERP 미등록 ${c.todo.length}건` : `${c.got}일 중 ${c.used}일 사용`, c.todo.length > 0, 'mine']); }
+    else if (an.granted !== null) stats.push(['내 남은 휴가', `${an.left}일`, `${an.granted}일 중 ${an.used}일 사용 · 참고용`, an.left < 0, 'mine']);
   }
   const statsHtml = `<div class="stats${stats.length > 3 ? ' four' : ''}">${stats.map(([label, value, sub, warn, go]) => `
     <div class="card stat ${warn ? 'warn' : ''}" ${go ? `data-act="${go.act || 'tab'}" data-v="${go.v || go}" style="cursor:pointer"` : ''}>
@@ -2584,11 +2624,13 @@ function leaveItem(l, opts = {}) {
     <div class="bar t-${l.type}"></div>
     <div class="body">
       <div class="title">${opts.showName ? esc(nameOf(l.email)) + ' · ' : ''}${l.type} <span class="muted small" style="font-weight:500">${fmtRange(l)} · ${workdays(l)}일</span>
+        ${l.comp ? `<span class="badge comp-badge">대체휴가</span>${l.erp ? '' : ' <span class="badge overdue">ERP 미등록</span>'}` : ''}
         ${c.length ? '<span class="badge" style="background:var(--danger-weak);color:var(--danger)">⚠ 대직 겹침</span>' : ''}</div>
       <div class="meta">대직자 ${l.substitutes.map((e) => esc(nameOf(e))).join(', ')}${l.memo ? ' · ' + esc(l.memo) : ''}</div>
       ${c.length ? `<div class="warnbox">${c.map((x) => `<div>⚠ ${esc(x)}</div>`).join('')}</div>` : ''}
     </div>
-    ${canEdit(l) || !past ? `<div class="actions">
+    ${canEdit(l) || !past || l.comp ? `<div class="actions">
+      ${l.comp ? erpBtn(l) : ''}
       ${past ? '' : `<button class="btn sm ghost cal-add" data-act="toCal" data-v="leave:${l.id}" title="내 캘린더에 추가" aria-label="내 캘린더에 추가"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M12 13v5M9.5 15.5h5"/></svg></button>`}
       ${canEdit(l) ? `<button class="btn sm" data-act="editLeave" data-v="${l.id}">수정</button>
       <button class="btn sm danger" data-act="delLeave" data-v="${l.id}">삭제</button>` : ''}</div>` : ''}
@@ -3707,6 +3749,14 @@ function openTodoForm(id) {
 }
 
 /* ---------- 내 일정 ---------- */
+/** DS직원 내 일정: 받은 대체휴가 잔여 + ERP에 아직 안 올린 것 */
+function myCompBox() {
+  const c = compOf(S.me.email);
+  return `<div class="${c.left < 0 ? 'warnbox' : 'infobox'}" style="margin:0 0 4px"><b>대체휴가</b> &nbsp;${c.got || c.used ? `${c.got}일 받음 · ${c.used}일 사용 · <b>남은 대체휴가 ${c.left}일</b>` : '받은 대체휴가가 없어요'} <span class="muted small">(예정 포함 · 연차는 ERP에서 확인하세요)</span>
+      ${c.grants.length ? `<div class="small muted" style="margin-top:4px">받은 내역: ${c.grants.map((g) => esc(grantText(g))).join(' / ')}</div>` : ''}</div>
+    ${c.todo.length ? `<div class="warnbox" style="margin:6px 0 4px"><b>ERP에 간주근로로 등록해 주세요</b> <span class="small">등록한 뒤 [ERP 등록함]을 눌러 주세요</span>
+      ${c.todo.map((l) => `<div class="erp-row"><span>${esc(l.type)} ${esc(fmtRange(l))} · ${workdays(l)}일</span>${erpBtn(l)}</div>`).join('')}</div>` : ''}`;
+}
 function viewMine() {
   const me = S.me.email, today = todayStr(), year = today.slice(0, 4);
   const mine = S.leaves.filter((l) => l.email === me).sort((a, b) => a.startDate.localeCompare(b.startDate));
@@ -3719,11 +3769,11 @@ function viewMine() {
   const an2 = annualOf(me, S.me.annual, nextYear); // 내년 부여 일수를 PM이 입력해 둔 사람만 한 줄 더
 
   return `${myStepsSection()}${todoHtml}
-    <div class="${an.left !== null && an.left < 0 ? 'warnbox' : 'infobox'}" style="margin:0 0 4px"><b>${year}년 휴가</b> &nbsp;${an.granted === null
+    ${S.me.ds ? myCompBox() : `<div class="${an.left !== null && an.left < 0 ? 'warnbox' : 'infobox'}" style="margin:0 0 4px"><b>${year}년 휴가</b> &nbsp;${an.granted === null
       ? `연차 ${an.used}일 사용 <span class="muted small">(예정 포함 · 부여 일수는 PM이 입력하면 남은 휴가가 표시돼요)</span>`
       : `${an.granted}일 <span class="muted small">(${esc(annualBreak(an))})</span> 중 ${an.used}일 사용 · <b>남은 휴가 ${an.left}일</b> <span class="muted small">(연차·반차 사용, 예정 포함 · 참고용, 정확한 일수는 인사 시스템 기준)</span>${grantsHtml(an)}`}</div>
     ${an2.granted === null ? '' : `<div class="${an2.left < 0 ? 'warnbox' : 'infobox'}" style="margin:6px 0 4px"><b>${nextYear}년 휴가</b> &nbsp;${an2.granted}일 <span class="muted small">(${esc(annualBreak(an2))})</span> 중 ${an2.used}일 사용 · <b>남은 휴가 ${an2.left}일</b>
-      <span class="muted small">(예정 포함${typeof an2.kinds.이월 === 'number' ? ` · 이월은 ${year}년 사용에 따라 바뀜` : ''})</span>${grantsHtml(an2)}</div>`}
+      <span class="muted small">(예정 포함${typeof an2.kinds.이월 === 'number' ? ` · 이월은 ${year}년 사용에 따라 바뀜` : ''})</span>${grantsHtml(an2)}</div>`}`}
     <div class="section-title" style="margin-top:12px">
       <span>예정된 내 일정</span>
       <button class="btn primary" data-act="newLeave">+ 휴가 등록</button>
@@ -3787,8 +3837,8 @@ function viewAll() {
     const past = list.filter((l) => l.endDate < today).reverse();
     const pu = anyUser(f.member) || { email: f.member, name: nameOf(f.member) };
     const an = annualOf(f.member, pu.annual || (f.member === S.me.email ? S.me.annual : null), year);
-    personHtml = `<div class="infobox" style="margin:0 0 12px"><b>${esc(pu.name)}</b> · ${year}년 연차 사용 ${an.used}일 (예정 포함)${an.granted !== null ? ` · 부여 ${an.granted}일 <span class="muted small">(${esc(annualBreak(an))})</span> · <b>남은 휴가 ${an.left}일</b>` : ''}
-      <span class="muted small"> · 지난 일정 포함 전체 ${list.length}건</span>${an.granted !== null ? grantsHtml(an) : ''}</div>
+    personHtml = `<div class="infobox" style="margin:0 0 12px"><b>${esc(pu.name)}</b> · ${year}년 연차 사용 ${an.used}일 (예정 포함)${isAdmin() && pu.ds ? ` · <b>남은 대체휴가 ${compOf(f.member).left}일</b>` : an.granted !== null ? ` · 부여 ${an.granted}일 <span class="muted small">(${esc(annualBreak(an))})</span> · <b>남은 휴가 ${an.left}일</b>` : ''}
+      <span class="muted small"> · 지난 일정 포함 전체 ${list.length}건</span>${an.granted !== null && !pu.ds ? grantsHtml(an) : ''}</div>
       <div class="section-title" style="margin-top:0">예정된 일정 <span class="muted small">${coming.length}건</span></div><div class="list">${listHtml(coming)}</div>
       <div class="section-title">지난 일정 <span class="muted small">${past.length}건 · 최근 순${isAdmin() ? ' · PM은 지난 일정도 수정할 수 있어요' : ''}</span></div><div class="list">${listHtml(past)}</div>`;
   }
@@ -3798,17 +3848,24 @@ function viewAll() {
     const ls = S.leaves.filter((l) => l.email === u.email && l.startDate.startsWith(year));
     const sum = (pred) => ls.filter(pred).reduce((s, l) => s + workdays(l), 0);
     const an = annualOf(u.email, u.annual, year);
-    return { u, an, name: u.name, annual: sum((l) => l.type === '연차'), half: sum((l) => HALF[l.type]), total: sum((l) => l.type === '연차' || HALF[l.type]),
+    return { u, an, name: u.name, annual: sum((l) => l.type === '연차'), half: sum((l) => HALF[l.type]), total: sum((l) => countsLeave(l) && !(isAdmin() && u.ds && l.comp)),
       edu: sum((l) => l.type === '연수/교육'), etc: sum((l) => l.type === '기타'), granted: an.granted, left: an.left };
   });
   const us = ui.usageSort;
   usage.sort((a, b) => {
     if (us.key === 'name') return (us.dir === 'asc' ? 1 : -1) * a.name.localeCompare(b.name);
     const x = a[us.key], y = b[us.key];
+    if (x === undefined) return a.name.localeCompare(b.name); // DS직원 표에만 있는 칸으로 정렬 중
     if (x === null || y === null) return x === y ? a.name.localeCompare(b.name) : x === null ? 1 : -1; // 입력 안 한 사람(-)은 항상 아래
     return (us.dir === 'asc' ? x - y : y - x) || a.name.localeCompare(b.name);
   });
-  const rows = usage.map(({ u, an, annual, half, total, edu, etc }) => `<tr><td><span class="plink" data-act="annualOne" data-v="${esc(u.email)}|${year}" title="${esc(u.name)}님 휴가 일수${isAdmin() ? ' 보기 · 입력' : ' 보기'}">${esc(nameOf(u.email))}</span>${isAdmin() && u.part ? ` <span class="muted small">${esc(u.part)}</span>` : ''}</td>
+  // PM: DS직원은 따로 — 연차는 ERP에서 관리하므로 대체휴가만 (해가 바뀌어도 이어지는 합계)
+  const dsRows = isAdmin() ? usage.filter((x) => x.u.ds).map((x) => ({ ...x, c: compOf(x.u.email) })) : [];
+  const dsKey = { cGot: 'got', cUsed: 'used', cLeft: 'left' };
+  if (dsKey[us.key] || us.key === 'cErp') dsRows.sort((a, b) => { const g = (x) => (us.key === 'cErp' ? x.c.todo.length : x.c[dsKey[us.key]]); return (us.dir === 'asc' ? 1 : -1) * (g(a) - g(b)) || a.name.localeCompare(b.name); });
+  const zero = (n) => (n ? n : '<span class="muted">-</span>');
+  const dsTodo = dsRows.flatMap((x) => x.c.todo);
+  const rows = usage.filter((x) => !(isAdmin() && x.u.ds)).map(({ u, an, annual, half, total, edu, etc }) => `<tr><td><span class="plink" data-act="annualOne" data-v="${esc(u.email)}|${year}" title="${esc(u.name)}님 휴가 일수${isAdmin() ? ' 보기 · 입력' : ' 보기'}">${esc(nameOf(u.email))}</span>${isAdmin() && u.part ? ` <span class="muted small">${esc(u.part)}</span>` : ''}</td>
       <td class="num">${annual}</td>
       <td class="num">${half}</td>
       <td class="num"><b>${total}</b></td>
@@ -3825,7 +3882,14 @@ function viewAll() {
       ${isAdmin() ? `<span style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn sm" data-act="annualForm" data-v="${year}">휴가 일수 입력</button><button class="btn sm" data-act="annualFill" data-v="${year}">외부직원 자동 채우기</button>${outsToggle()}</span>` : ''}</div>
     <div class="card table-wrap"><table>
       <thead><tr>${th('name', '이름', false)}${th('annual', '연차')}${th('half', '반차·반반차')}${th('total', '연차 합계')}${th('edu', '연수/교육')}${th('etc', '기타')}${showAnnual ? th('granted', '부여 합계') + th('left', '남은 휴가') : ''}</tr></thead>
-      <tbody>${rows || `<tr><td colspan="8" class="muted">${extOnly ? 'DS직원이 아닌 직원이 없습니다.' : '직원이 없습니다.'}</td></tr>`}</tbody></table></div>`;
+      <tbody>${rows || `<tr><td colspan="8" class="muted">${extOnly ? 'DS직원이 아닌 직원이 없습니다.' : '직원이 없습니다.'}</td></tr>`}</tbody></table></div>
+    ${dsRows.length ? `<div class="section-title"><span>DS직원 대체휴가 <span class="muted small">(연차는 ERP에서 관리 · 대체휴가는 해가 바뀌어도 이어져요 · 연차 이후 칸은 ${year}년)</span></span></div>
+    ${dsTodo.length ? `<div class="warnbox" style="margin:0 0 10px"><b>ERP 간주근로 미등록 ${dsTodo.length}건</b>${dsTodo.map((l) => `<div class="erp-row"><span>${esc(nameOf(l.email))} · ${esc(l.type)} ${esc(fmtRange(l))} · ${workdays(l)}일</span>${erpBtn(l)}</div>`).join('')}</div>` : ''}
+    <div class="card table-wrap"><table>
+      <thead><tr>${th('name', '이름', false)}${th('cGot', '받음')}${th('cUsed', '사용')}${th('cLeft', '남음')}${th('cErp', 'ERP 미등록')}${th('total', '연차·반차')}${th('edu', '연수/교육')}${th('etc', '기타')}</tr></thead>
+      <tbody>${dsRows.map(({ u, c, total, edu, etc }) => `<tr><td><span class="plink" data-act="annualOne" data-v="${esc(u.email)}|${year}" title="${esc(u.name)}님 대체휴가 보기 · 입력">${esc(nameOf(u.email))}</span>${u.part ? ` <span class="muted small">${esc(u.part)}</span>` : ''}</td>
+        <td class="num">${zero(c.got)}</td><td class="num">${zero(c.used)}</td><td class="num">${c.left < 0 ? `<b style="color:var(--danger)">${c.left}</b>` : c.got || c.used ? `<b>${c.left}</b>` : zero(0)}</td>
+        <td class="num">${c.todo.length ? `<b style="color:var(--danger)">${c.todo.length}</b>` : zero(0)}</td><td class="num">${total}</td><td class="num">${edu}</td><td class="num">${etc}</td></tr>`).join('')}</tbody></table></div>` : ''}`;
   if (usageView) return switchHtml + usageHtml;
 
   return `${switchHtml}
@@ -3860,15 +3924,15 @@ function openAnnualForm(year, draft) {
         <span style="flex:1"></span><button class="btn sm" data-fill>외부직원 자동 채우기</button>
       </div>
       <div class="infobox" style="margin:0 0 10px">남은 휴가 = 일반휴가 + 이월 + 특별휴가 + 대체휴가 − 사용(연차·반차, 예정 포함). 본인과 PM만 볼 수 있고 참고용입니다.<br>
-        <span class="muted small">특별휴가 · 대체휴가는 생길 때마다 [내역]에서 한 줄씩 추가하세요 (생긴 날 · 일수 · 사유). 합계는 자동으로 계산돼요.</span></div>
+        <span class="muted small">특별휴가 · 대체휴가는 생길 때마다 [내역]에서 한 줄씩 추가하세요 (생긴 날 · 일수 · 사유). 합계는 자동으로 계산돼요.<br>DS직원은 연차를 ERP에서 관리해서 [내역]만 입력해요.</span></div>
       <div class="card table-wrap"><table>
         <thead><tr><th>이름</th><th class="num">사용</th><th class="num">일반휴가</th><th class="num">이월</th><th class="num">특별휴가</th><th class="num">대체휴가</th><th></th></tr></thead>
         <tbody>${people.map((u) => {
           const an = annualOf(u.email, u.annual, year);
           const n = an.kinds.내역.length;
           return `<tr><td style="white-space:nowrap">${esc(u.name)} <span class="muted small">${esc(u.part || 'PM')}</span></td>
-          <td class="num">${an.used}</td>
-          <td class="num"><input type="number" min="0" max="60" step="0.25" inputmode="decimal" data-email="${esc(u.email)}" value="${esc(u.email in draft ? draft[u.email] : cur(u))}" class="num-input"></td>
+          <td class="num">${u.ds ? '<span class="muted">-</span>' : an.used}</td>
+          <td class="num">${u.ds ? '<span class="muted small">ERP</span>' : `<input type="number" min="0" max="60" step="0.25" inputmode="decimal" data-email="${esc(u.email)}" value="${esc(u.email in draft ? draft[u.email] : cur(u))}" class="num-input">`}</td>
           <td class="num">${typeof an.kinds.이월 === 'number' ? an.kinds.이월 : '<span class="muted">-</span>'}</td>
           <td class="num">${typeof an.kinds.특별휴가 === 'number' ? an.kinds.특별휴가 : '<span class="muted">-</span>'}</td>
           <td class="num">${typeof an.kinds.대체휴가 === 'number' ? an.kinds.대체휴가 : '<span class="muted">-</span>'}</td>
@@ -4005,6 +4069,7 @@ function openAnnualOne(email, year) {
   const u = anyUser(email);
   if (!u) return;
   const thisYear = Number(todayStr().slice(0, 4));
+  const ds = isAdmin() && !!u.ds, co = ds ? compOf(email) : null; // DS직원: 연차는 ERP, 여기서는 대체휴가만
   const an = annualOf(email, u.annual, year);
   const edit = isAdmin() && !isOut(email); // 제외된 팀원은 보기만
   const showAnnual = isAdmin() || an.granted !== null; // PL에게는 부여 일수가 오지 않음 → 사용만
@@ -4015,14 +4080,18 @@ function openAnnualOne(email, year) {
   const ls = S.leaves.filter((l) => l.email === email && l.startDate.startsWith(year));
   const sum = (pred) => ls.filter(pred).reduce((n, l) => n + workdays(l), 0);
   const uses = [['연차', sum((l) => l.type === '연차')], ['반차 · 반반차', sum((l) => HALF[l.type])], ['연수/교육', sum((l) => l.type === '연수/교육')], ['기타', sum((l) => l.type === '기타')]].filter(([, n]) => n);
-  const m = openModal(`<header><h3>${esc(nameOf(email))} · 휴가 일수</h3><button class="btn ghost sm" data-close>닫기</button></header>
+  const m = openModal(`<header><h3>${esc(nameOf(email))} · ${ds ? '대체휴가' : '휴가 일수'}</h3><button class="btn ghost sm" data-close>닫기</button></header>
     <div class="content">
       <div class="filters" style="margin-bottom:10px"><select data-year aria-label="연도">${[thisYear - 1, thisYear, thisYear + 1].map((y) => `<option value="${y}" ${String(y) === year ? 'selected' : ''}>${y}년</option>`).join('')}</select>
         <span class="muted small">${esc(roleLabel(u, true))}</span><span style="flex:1"></span><button class="btn sm" data-person>일정 전체 보기</button></div>
-      <div class="ann-sum">${showAnnual ? '<div><span class="muted small">부여</span><b data-granted></b></div>' : ''}<div><span class="muted small">사용 (예정 포함)</span><b>${an.used}일</b></div>${showAnnual ? '<div><span class="muted small">남은 휴가</span><b data-left></b></div>' : ''}</div>
-      <div class="muted small" style="margin:8px 0 14px">${showAnnual ? '<div data-break></div>' : ''}<div>${uses.length ? '사용 내역: ' + uses.map(([k, n]) => `${k} ${n}일`).join(' · ') : '사용한 휴가가 없어요'}</div></div>
-      ${edit ? `<div class="field"><label>일반휴가 <span class="muted" style="font-weight:400">0.25일 단위 · 비우면 없음</span></label><input type="number" name="base" min="0" max="60" step="0.25" inputmode="decimal" value="${esc(base0)}"></div>
-      <div class="field"><label>특별 · 대체휴가 <span class="muted" style="font-weight:400">생길 때마다 한 줄씩 · 사유는 본인과 PM만 보여요</span></label>
+      <div class="ann-sum">${ds ? `<div><span class="muted small">받음</span><b data-granted></b></div><div><span class="muted small">사용 (예정 포함)</span><b>${co.used}일</b></div><div><span class="muted small">남은 대체휴가</span><b data-left></b></div></div>
+      <div class="muted small" style="margin:8px 0 14px">모든 해를 합친 일수예요. 연차는 ERP에서 관리해요.</div>` : `${showAnnual ? '<div><span class="muted small">부여</span><b data-granted></b></div>' : ''}<div><span class="muted small">사용 (예정 포함)</span><b>${an.used}일</b></div>${showAnnual ? '<div><span class="muted small">남은 휴가</span><b data-left></b></div>' : ''}</div>
+      <div class="muted small" style="margin:8px 0 14px">${showAnnual ? '<div data-break></div>' : ''}<div>${uses.length ? '사용 내역: ' + uses.map(([k, n]) => `${k} ${n}일`).join(' · ') : '사용한 휴가가 없어요'}</div></div>`}
+      ${ds ? `<div class="field"><label>${year}년 연차 · 반차 <span class="muted" style="font-weight:400">대체휴가로 쓴 것을 체크하세요 · 바로 저장돼요</span></label>
+        <div class="hand-list">${ls.filter(countsLeave).sort((a, b) => b.startDate.localeCompare(a.startDate)).map((l) => `<div class="comp-row"><label><input type="checkbox" data-usecomp="${esc(l.id)}" ${l.comp ? 'checked' : ''}> <span>${esc(l.type)} ${esc(fmtRange(l))} · ${workdays(l)}일${l.memo ? ` <span class="small" style="color:var(--muted)">${esc(l.memo)}</span>` : ''}</span></label>
+          ${l.comp ? `<label class="small"><input type="checkbox" data-useerp="${esc(l.id)}" ${l.erp ? 'checked' : ''}> ERP 등록</label>` : ''}</div>`).join('') || '<div class="muted small">등록된 연차 · 반차가 없어요</div>'}</div></div>` : ''}
+      ${edit ? `<div class="field" ${ds ? 'style="display:none"' : ''}><label>일반휴가 <span class="muted" style="font-weight:400">0.25일 단위 · 비우면 없음</span></label><input type="number" name="base" min="0" max="60" step="0.25" inputmode="decimal" value="${esc(base0)}"></div>
+      <div class="field"><label>${ds ? `${year}년에 준 대체휴가` : '특별 · 대체휴가'} <span class="muted" style="font-weight:400">생길 때마다 한 줄씩 · 사유는 본인과 PM만 보여요</span></label>
         <div data-rows></div><button class="btn sm" data-add style="margin-top:4px">+ 한 줄 추가</button>
         <div data-sum class="muted small" style="margin-top:8px"></div></div>` : showAnnual ? grantsHtml(an) : ''}
     </div>
@@ -4031,6 +4100,13 @@ function openAnnualOne(email, year) {
   if (edit) q('.modal').classList.add('wide');
   // 입력하는 대로 부여 · 남은 휴가를 다시 계산 (이월은 작년 기준으로 자동)
   const paint = () => {
+    if (ds) {
+      const got = co.got + (edit ? rows.reduce((n, g) => n + (Number(g.days) || 0), 0) - an.kinds.내역.reduce((n, g) => n + g.days, 0) : 0);
+      q('[data-granted]').textContent = got + '일';
+      q('[data-left]').textContent = got - co.used + '일';
+      q('[data-left]').style.color = got < co.used ? 'var(--danger)' : '';
+      return;
+    }
     if (!showAnnual) return;
     let k = an.kinds;
     if (edit) {
@@ -4049,6 +4125,9 @@ function openAnnualOne(email, year) {
   paint();
   const dirty = () => edit && (q('[name=base]').value.trim() !== base0 || snap() !== rows0);
   const blocked = () => dirty() && (toast('저장하지 않은 값이 있어요. 먼저 저장하거나 취소해 주세요.', true), true);
+  const mark = (el, id, val, msg) => { if (blocked()) { el.checked = !el.checked; return; } run(api('setLeaveComp', id, val), msg, () => openAnnualOne(email, year)); };
+  m.querySelectorAll('[data-usecomp]').forEach((el) => (el.onchange = () => mark(el, el.dataset.usecomp, { comp: el.checked }, el.checked ? '대체휴가로 표시했습니다.' : '대체휴가 표시를 지웠습니다.')));
+  m.querySelectorAll('[data-useerp]').forEach((el) => (el.onchange = () => mark(el, el.dataset.useerp, { erp: el.checked }, el.checked ? 'ERP 등록함으로 표시했습니다.' : 'ERP 등록 표시를 지웠습니다.')));
   q('[data-year]').onchange = (e) => { if (blocked()) e.target.value = year; else openAnnualOne(email, e.target.value); };
   q('[data-person]').onclick = () => {
     if (blocked()) return;
@@ -5696,6 +5775,11 @@ const GUIDE = [
     { x: '[관리] → 변경 이력에서 최근 90일 동안 누가 무엇을 바꿨는지(로그인 포함) 볼 수 있어요.' },
     { x: '데이터는 1시간마다 스프레드시트에 자동 백업돼요. 마지막 백업 시각은 팀원 관리 위쪽에 보여요.' },
   ] },
+  { r: 'ds', t: '대체휴가 (DS직원)', items: [
+    { x: '연차는 ERP에서 관리하고, 일정앱에서는 PM이 준 대체휴가만 세요. 남은 대체휴가는 [내 일정]에 보여요.' },
+    { x: '대체휴가로 쉴 때는 휴가 등록에서 연차 · 반차 · 반반차를 고른 뒤 [대체휴가]를 누르세요. ERP에는 간주근로로 등록하고, 등록했으면 [ERP 등록함]을 눌러 주세요.' },
+    { x: '날짜나 종류를 바꾸면 ERP 등록 표시가 지워져요. ERP도 함께 고친 뒤 다시 눌러 주세요.' },
+  ] },
   { r: 'ds', t: '식권 (상단 식권 아이콘, DS직원)', items: [
     { x: 'PAYCO에서 식권을 신청한 뒤 상단 식권 아이콘 → [승인 요청]을 누르면, 승인 PC가 내 이름으로 들어온 대기 신청을 승인해요. 승인 PC는 평일 17~22시에 5분마다 확인하고, 결과는 그 창에서 보여요.' },
     { x: '승인 요청은 평일 17~22시에만 할 수 있어요. 그날 운영 시간 안에 처리되지 못한 요청은 만료돼요. 승인 PC가 꺼져 있거나 PAYCO 로그인이 풀려 있으면 창에 안내가 보여요.' },
@@ -5710,6 +5794,8 @@ const GUIDE = [
 ];
 const UPDATES = [
   { d: '2026-12-30', items: [
+    { x: 'DS직원은 휴가 등록에서 [ERP 연차]와 [대체휴가] 중에 고를 수 있어요 (남은 대체휴가가 있을 때). 대체휴가로 쓴 날은 ERP에 간주근로로 등록하고 [ERP 등록함]을 눌러 주세요. 남은 대체휴가와 아직 안 올린 것은 [내 일정]에 보여요.', r: 'ds' },
+    { x: '[휴가 현황]에서 DS직원은 따로 모아 대체휴가 받음 · 사용 · 남음 · ERP 미등록만 보여줘요. 이름을 누르면 지난 연차 · 반차 중 대체휴가로 쓴 것을 체크할 수 있어요.', r: 'pm' },
     { x: '[전체 일정]의 [휴가 현황]을 왼쪽으로 옮겼어요. 마지막에 본 화면을 이 기기에 기억해서, 다음에 열 때 그 화면부터 보여줘요.', r: 'usage' },
     { x: '[휴가 현황]에서 이름을 누르면 그 사람의 휴가 일수가 바로 떠요. 일정은 그 창의 [일정 전체 보기]로 볼 수 있어요.', r: 'usage' },
     { x: '그 창에서 일반휴가와 특별 · 대체휴가를 바로 입력할 수 있어요. 남은 휴가는 입력하는 대로 다시 계산돼요.', r: 'pm' },
@@ -6117,6 +6203,8 @@ function openLeaveForm(id, date, restore) {
         ${S.users.concat(isOut(f.email) ? [anyUser(f.email)] : []).map((u) => `<option value="${esc(u.email)}" ${u.email === f.email ? 'selected' : ''}>${esc(nameOf(u.email))}</option>`).join('')}</select></div>` : ''}
       <div class="field"><label>유형 <span class="req">*</span></label>
         <div class="seg">${PICK_TYPES.map((t) => `<button type="button" data-type="${t}" class="${f.type === t ? 'on' : ''}"><i class="dot t-${t}"></i>${t}</button>`).join('')}</div></div>
+      <div class="field" data-compwrap style="display:none"><label>어디에서 쓰나요? <span class="req">*</span></label>
+        <div class="seg"><button type="button" data-comp="">ERP 연차</button><button type="button" data-comp="1">대체휴가</button></div></div>
       <div class="row2">
         <div class="field"><label class="label-row"><span data-startlabel>시작일 <span class="req">*</span></span>
           <span class="quick-dates"><button type="button" class="btn sm ghost" data-qd="0">오늘</button><button type="button" class="btn sm ghost" data-qd="1">내일</button></span></label>
@@ -6134,7 +6222,11 @@ function openLeaveForm(id, date, restore) {
     </footer>`);
 
   const q = (s) => m.querySelector(s);
-  const payload = () => ({ id: f.id, email: f.email, type: f.type, startDate: f.startDate, endDate: f.endDate, substitutes: chosen(), memo: f.memo });
+  const payload = () => ({ id: f.id, email: f.email, type: f.type, startDate: f.startDate, endDate: f.endDate, substitutes: chosen(), memo: f.memo, comp: useComp() });
+  // DS직원의 연차 · 반차: ERP 연차인지 PM이 준 대체휴가인지 (남은 대체휴가가 있을 때만 고름, PM은 항상)
+  const useComp = () => !!f.comp && isDs(f.email) && countsLeave(f);
+  const compLeft = () => compOf(f.email).left + (ex && ex.comp && ex.email === f.email ? workdays(ex) : 0);
+  const compNeed = () => workdays({ ...f, endDate: HALF[f.type] ? f.startDate : f.endDate || f.startDate });
   // 대직 겹침 → 메모가 '사유 (필수)'로 바뀜
   const setReason = (on) => {
     q('[data-memolabel]').innerHTML = on ? '사유 <span class="req">*</span>' : '메모';
@@ -6179,8 +6271,13 @@ function openLeaveForm(id, date, restore) {
     f.showDef = showDef;
     const evs = f.startDate ? (S.events || []).filter((e) => e.startDate <= f.endDate && f.startDate <= e.endDate) : [];
     const an = annualAfter(f, ex);
+    const pick = isDs(f.email) && countsLeave(f) && (isAdmin() || !!f.comp || compLeft() > 0);
+    q('[data-compwrap]').style.display = pick ? '' : 'none';
+    m.querySelectorAll('[data-comp]').forEach((b) => { b.classList.toggle('on', !!b.dataset.comp === useComp()); if (b.dataset.comp && pick) b.textContent = `대체휴가 (남은 ${compLeft()}일)`; });
+    const cAfter = useComp() && f.startDate ? compLeft() - compNeed() : 0;
     q('[data-days]').innerHTML = (f.startDate ? `<div class="infobox">사용일수 <b>${workdays(f)}일</b> <span class="small">(주말·공휴일 제외)</span></div>` : '')
       + (an ? `<div class="${an.after < 0 ? 'warnbox' : 'infobox'}">${f.email !== S.me.email ? esc(nameOf(f.email)) + '님 ' : ''}${an.year}년 남은 휴가 <b>${an.left}일</b> → ${ex ? '저장' : '등록'} 후 <b>${an.after}일</b>${an.after < 0 ? ' (남은 휴가를 넘습니다)' : ''} <span class="small muted">· 참고용</span></div>` : '')
+      + (useComp() && f.startDate ? `<div class="${cAfter < 0 ? 'warnbox' : 'infobox'}">남은 대체휴가 <b>${compLeft()}일</b> → ${ex ? '저장' : '등록'} 후 <b>${cAfter}일</b>${cAfter < 0 ? ' (남은 대체휴가를 넘습니다)' : ''}<div class="small">ERP에는 연차가 아니라 <b>간주근로</b>로 등록하세요.</div>${ex && ex.erp && (ex.type !== f.type || ex.startDate !== f.startDate || ex.endDate !== f.endDate) ? '<div class="small">날짜나 종류가 바뀌어 ERP 등록 표시가 지워져요. ERP도 고쳐 주세요.</div>' : ''}</div>` : '')
       + (evs.length ? `<div class="infobox" style="color:var(--evt)"><b>★ 이 기간에 중요 일정이 있습니다</b>${evs.map((e) => `<div>· ${esc(evtWhen(e))} ${esc(e.title)}</div>`).join('')}</div>` : '');
     if (f.startDate) check();
   };
@@ -6192,7 +6289,8 @@ function openLeaveForm(id, date, restore) {
     m.querySelectorAll('[data-type]').forEach((x) => x.classList.toggle('on', x === b));
     update();
   }));
-  if (q('[name=email]')) q('[name=email]').onchange = (e) => { f.email = e.target.value; f.subs = lastSubs(f.email); update(); };
+  m.querySelectorAll('[data-comp]').forEach((b) => (b.onclick = () => { f.comp = !!b.dataset.comp; update(); }));
+  if (q('[name=email]')) q('[name=email]').onchange = (e) => { f.email = e.target.value; f.comp = false; f.subs = lastSubs(f.email); update(); };
   q('[name=startDate]').onchange = (e) => { f.startDate = e.target.value; update(); };
   m.querySelectorAll('[data-qd]').forEach((b) => (b.onclick = () => { // [오늘] [내일]: 하루짜리로
     f.startDate = f.endDate = ymd(addDays(parse(todayStr()), +b.dataset.qd));
@@ -6221,6 +6319,11 @@ function openLeaveForm(id, date, restore) {
         <p class="muted small">그래도 저장하면 캘린더에 경고 표시가 남습니다. 대직자를 바꾸는 것을 권장합니다.</p>`, '그래도 저장');
       if (!ok) return openLeaveForm(id, null, f); // 입력하던 내용 그대로 폼으로 돌아감
     }
+    if (useComp() && compNeed() > compLeft()) {
+      const ok = await confirmBox('남은 대체휴가를 넘습니다', `<div class="warnbox" style="margin-top:0">남은 대체휴가는 <b>${compLeft()}일</b>인데 이번에 <b>${compNeed()}일</b>을 써요.</div>
+        <p class="muted small">일부만 대체휴가라면 날짜를 나눠 따로 등록하세요. 받은 대체휴가가 빠져 있으면 PM에게 알려 주세요.</p>`, '그래도 저장');
+      if (!ok) return openLeaveForm(id, null, f);
+    }
     const short = annualShortage(p, ex);
     if (short) {
       const who = p.email && p.email !== S.me.email ? nameOf(p.email) + '님의' : '';
@@ -6231,7 +6334,7 @@ function openLeaveForm(id, date, restore) {
     }
     const asDefault = f.showDef && f.saveDefault;
     const fromCal = ui.tab === 'cal';
-    run(api('saveLeave', { ...p, saveDefault: asDefault }), (ex ? '수정했습니다.' : '등록했습니다.') + (asDefault ? ' 기본 대직자도 저장했습니다.' : ''),
+    run(api('saveLeave', { ...p, saveDefault: asDefault }), (ex ? '수정했습니다.' : '등록했습니다.') + (asDefault ? ' 기본 대직자도 저장했습니다.' : '') + (p.comp && !(ex && ex.comp) ? ' ERP에 간주근로로 등록해 주세요.' : ''),
       () => { if (fromCal) flashDate(p.startDate); });
   };
   update();
@@ -6240,7 +6343,7 @@ function openLeaveForm(id, date, restore) {
 async function removeLeave(id) {
   const l = S.leaves.find((x) => x.id === id);
   if (!l) return;
-  const ok = await confirmBox('일정 삭제', `<p>${esc(nameOf(l.email))} · ${l.type} · ${fmtRange(l)}<br>일정을 삭제할까요?</p>`, '삭제', true);
+  const ok = await confirmBox('일정 삭제', `<p>${esc(nameOf(l.email))} · ${l.type} · ${fmtRange(l)}<br>일정을 삭제할까요?</p>${l.erp ? '<div class="warnbox">ERP에 간주근로로 등록한 휴가예요. ERP에서도 취소해 주세요.</div>' : ''}`, '삭제', true);
   if (ok) run(api('deleteLeave', id), '삭제했습니다.');
 }
 
@@ -6831,6 +6934,7 @@ document.addEventListener('click', (e) => {
     case 'news': openNews(); break;
     case 'guide': openGuide(); break;
     case 'setTheme': setTheme(v); break;
+    case 'erpToggle': { const l = S.leaves.find((x) => x.id === v); if (l) run(api('setLeaveComp', v, { erp: !l.erp }), l.erp ? 'ERP 등록 표시를 지웠습니다.' : 'ERP 등록함으로 표시했습니다.'); break; }
     case 'annualForm': openAnnualForm(v); break;
     case 'annualOne': openAnnualOne(...v.split('|')); break;
     case 'tabsMore': openTabsMore(String(v || '').split(',')); break;
